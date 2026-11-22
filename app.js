@@ -258,8 +258,10 @@ function renderHome() {
 
 function showView(v) {
   if (v !== "run") setDimmed(false);
-  if (v === "home") setTimeout(applyPendingUpdate, 0);
-  ["home", "edit", "run"].forEach(id => ($(id).hidden = id !== v));
+  if (v === "home" || v === "trainer") setTimeout(applyPendingUpdate, 0);
+  ["home", "edit", "run", "trainer"].forEach(id => { if ($(id)) $(id).hidden = id !== v; });
+  if ($("tr-tabs")) $("tr-tabs").hidden = !(v === "home" || v === "trainer");
+  if (v === "home") window.trainerMarkTimers?.();
   document.body.className = v === "run" ? document.body.className : "home";
   if (v !== "run") document.body.className = "home";
 }
@@ -519,6 +521,7 @@ function finish() {
   $("complete-set").hidden = true;
   sound.done(); speak("Done");
   const secs = workout.type === "gym" ? Math.round(activeMs / 1000) : totalSeconds(workout), now = Date.now();
+  workout._activeSeconds = secs;
   workout.lastDone = now; saveLib();
   log.unshift({ title: workout.title, date: now, seconds: secs });
   log = log.slice(0, 60); store.set("history", log);
@@ -652,6 +655,7 @@ $("mute").onclick = () => { muted = !muted; paintMute(); scheduleCountdown(); if
 $("back").onclick = () => {
   cancelCountdown();
   running = false; clearInterval(timerId); timerId = null; wake?.release?.(); speechSynthesis?.cancel();
+  if (workout?.sessionId && window.trainerAfterWorkout) return window.trainerAfterWorkout(workout, idx >= phases.length);
   showView("home"); renderHome();
 };
 $("load").onclick = () => tryLoad($("paste").value);
@@ -676,7 +680,7 @@ window.addEventListener("hashchange", loadHash);
 // A new worker gets fresh assets, then reload only when no workout/editor is open.
 let pendingUpdate = false, reloadingForUpdate = false, updateRegistration = null;
 function applyPendingUpdate() {
-  if (!pendingUpdate || reloadingForUpdate || $("home").hidden) return;
+  if (!pendingUpdate || reloadingForUpdate || !$("run").hidden || !$("edit").hidden || !$("tr-sheet")?.hidden) return;
   reloadingForUpdate = true;
   location.reload();
 }
@@ -686,7 +690,7 @@ async function checkForUpdates(manual = false) {
   try {
     await updateRegistration.update();
     if (manual) $("update-status").textContent = updateRegistration.installing || pendingUpdate
-      ? "Downloading update…" : "Version 14 · Update check complete";
+      ? "Downloading update…" : "Version 15 · Update check complete";
     applyPendingUpdate();
   } catch {
     if (manual) $("update-status").textContent = "Offline · Try again when connected";
@@ -704,7 +708,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
     updateRegistration = reg;
     checkForUpdates();
-  }).catch(() => { $("update-status").textContent = "Version 14 · Offline mode unavailable"; });
+  }).catch(() => { $("update-status").textContent = "Version 15 · Offline mode unavailable"; });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") checkForUpdates();
   });

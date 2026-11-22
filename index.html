@@ -6,21 +6,23 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Timer">
+<meta name="apple-mobile-web-app-title" content="Trainer">
 <meta name="theme-color" content="#111111">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
-<title>Interval Timer</title>
+<link rel="stylesheet" href="trainer.css">
+<title>Trainer</title>
 </head>
 <body class="home">
 
 <!-- Home: bibliotheek, favorieten, historie -->
 <main id="home">
   <header class="bar">
-    <h1>Workouts</h1>
+    <h1>Timers</h1>
     <button id="new" class="icon" aria-label="New workout" data-icon="plus"></button>
   </header>
+  <div id="plan-timers"></div>
   <nav class="session-types" aria-label="Session type"><button data-library-type="interval" aria-pressed="true">Interval / Tabata</button><button data-library-type="gym" aria-pressed="false">Gym / Sets</button></nav>
   <button id="load-gym-example" class="flat" hidden>Load A9 Gym Push example</button>
   <div id="favs-wrap"><h2>Favourites</h2><div id="favs" class="cards"></div></div>
@@ -33,8 +35,11 @@
   <button id="load" class="flat">Add</button>
   <p id="err" class="err"></p>
   <button id="check-update" class="flat">Check for updates</button>
-  <p id="update-status" role="status">Version 14</p>
+  <p id="update-status" role="status">Version 15</p>
 </main>
+
+<!-- Trainer: schema, week, doel, wijzigingen (trainer.js) -->
+<main id="trainer" hidden><div id="tr-view"></div></main>
 
 <!-- Editor: zelfde opzet als de Tabata-instellingen -->
 <main id="edit" hidden>
@@ -127,6 +132,10 @@
   </div>
 </div>
 
+<nav id="tr-tabs" class="tr-tabbar" hidden></nav>
+<div id="tr-sheet" hidden></div>
+
 <script src="app.js"></script>
+<script src="trainer.js"></script>
 </body>
 </html>
