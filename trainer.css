@@ -183,3 +183,12 @@ textarea.tr-input { resize:vertical; }
 .tr-pcard .tr-t { margin-top:8px; font-size:16px; }
 .tr-play { margin-top:12px; height:36px; width:100%; border-radius:18px; background:var(--tint); color:#000; font-weight:600; font-size:15px; display:flex; align-items:center; justify-content:center; gap:6px; }
 .tr-play svg { width:11px; height:11px; fill:#000; }
+
+/* v16 usability */
+.tr-quick { display:flex; align-items:center; gap:4px; flex:none; background:rgba(48,209,88,.16); color:var(--ios-green); font-size:14px; font-weight:600; padding:6px 10px; border-radius:999px; }
+.tr-quick svg { width:14px; height:14px; fill:currentColor; }
+.tr-btn.danger { background:rgba(255,69,58,.14); color:var(--ios-red); }
+.tr-sheet-card.short { height:auto; max-height:80%; }
+#tr-toast { position:fixed; left:50%; bottom:calc(var(--tabh) + 16px); transform:translate(-50%, 20px); opacity:0; pointer-events:none; z-index:80;
+  background:rgba(44,44,46,.96); color:#fff; font-size:15px; font-weight:600; padding:10px 16px; border-radius:999px; transition:all .25s; white-space:nowrap; }
+#tr-toast.on { opacity:1; transform:translate(-50%, 0); }

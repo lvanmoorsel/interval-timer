@@ -193,7 +193,7 @@ function summaryView() {
     return `<div data-session="${s ? s.id : ""}">${"MTWTFSS"[i]}<b class="${st === "tolog" ? "todo" : st}">${label}</b></div>`;
   }).join("");
   const latest = T.data.changes?.entries?.[0];
-  const tomorrow = ses.find(s => s.date === addDays(today, 1) && s.status !== "skipped");
+  const tomorrow = upcoming.find(s => !hero || s.id !== hero.id);
   const heroDone = hero && stateOf(hero, logged) === "done";
   return `<div class="tr-date">${dayLong(today)}</div>
   <div class="tr-lt"><h1>Summary</h1><button class="tr-avatar" data-act="tr-settings" aria-label="Settings">${G.gear}</button></div>
@@ -208,13 +208,13 @@ function summaryView() {
     <div class="tr-exs">${hero.blocks.slice(0, 6).map(b => `<span>${esc(b.kind === "circuit" ? b.name : b.name)}</span><span>${esc(shortSpec(b))}</span>`).join("")}</div>
     <div class="tr-acts">${heroDone ? `<button class="tr-btn green" data-session="${hero.id}">${G.check} Done</button>` : `<button class="tr-btn fill" data-start="${hero.id}">${G.play} Start</button>`}<button class="tr-btn gray" data-session="${hero.id}">Details</button></div>
   </div>` : `<div class="tr-list tr-pad tr-s">No sessions planned.</div>`}
-  ${attention.length ? `<div class="tr-sh"><h2>Needs attention</h2></div><div class="tr-list">${attention.map(s => `<div class="tr-row ic" data-log="${s.id}"><div class="tr-sq o">${G.pencil}</div><div class="tr-main"><div class="tr-t">Log ${fmt(s.date, { weekday: "long" })}</div><div class="tr-s">${esc(s.code)} · ${esc(s.title)}</div></div>${chev}</div>`).join("")}</div>` : ""}
+  ${attention.length ? `<div class="tr-sh"><h2>Needs attention</h2></div><div class="tr-list">${attention.map(s => `<div class="tr-row ic" data-log="${s.id}"><div class="tr-sq o">${G.pencil}</div><div class="tr-main"><div class="tr-t">Log ${fmt(s.date, { weekday: "long" })}</div><div class="tr-s">${esc(s.code)} · ${esc(s.title)}</div></div><button class="tr-quick" data-quick="${s.id}" aria-label="Done as planned">${G.check} Done</button></div>`).join("")}</div><div class="tr-foot">Done taps it off as planned. Tap the row to log what was different.</div>` : ""}
   <div class="tr-sh"><h2>This week</h2><a data-tab="week">Show All</a></div>
   <div class="tr-list tr-strip">${strip}</div>
   <div class="tr-sh"><h2>Latest changes</h2><a data-tab="changes">Show All</a></div>
   <div class="tr-list">
     ${latest ? `<div class="tr-row ic" data-tab="changes"><div class="tr-sq y">${G.sync}</div><div class="tr-main"><div class="tr-t">${esc(latest.title)}</div><div class="tr-s">${esc(dayMid(latest.date))} · ${esc(latest.rule || "")}</div></div>${chev}</div>` : ""}
-    ${tomorrow ? `<div class="tr-row ic" data-session="${tomorrow.id}"><div class="tr-sq gr">${G.cal}</div><div class="tr-main"><div class="tr-t">Tomorrow · ${esc(tomorrow.code)} ${esc(tomorrow.title)}</div><div class="tr-s">${tomorrow.duration_min} min · ${esc(tomorrow.time || "")}${tomorrow.optional ? " · bonus" : ""}</div></div>${chev}</div>` : ""}
+    ${tomorrow ? `<div class="tr-row ic" data-session="${tomorrow.id}"><div class="tr-sq gr">${G.cal}</div><div class="tr-main"><div class="tr-t">${tomorrow.date === addDays(today, 1) ? "Tomorrow" : "Next · " + dayMid(tomorrow.date)} · ${esc(tomorrow.code)} ${esc(tomorrow.title)}</div><div class="tr-s">${tomorrow.duration_min} min · ${esc(tomorrow.time || "")} · ${esc(tomorrow.location)}</div></div>${chev}</div>` : ""}
   </div>`;
 }
 
@@ -375,6 +375,7 @@ function startSession(id) {
   if (!s) return;
   const w = normalize(s.timer);
   w.id = "plan-" + s.id; w.sessionId = s.id; w.title = `${s.code} · ${s.title}`;
+  if (w.prepare > 15) w.prepare = 15;
   startWorkout(w);
 }
 // Called by app.js when a plan workout is closed.
@@ -421,6 +422,52 @@ function openLog(id, minutes) {
   $("tr-sheet").dataset.minutes = minutes || "";
   document.body.classList.add("tr-noscroll");
 }
+function openSettings() {
+  const d = T.data;
+  $("tr-sheet").innerHTML = `<div class="tr-sheet-card short" role="dialog" aria-label="Settings">
+    <div class="tr-grab"></div>
+    <div class="tr-snav"><span></span><div class="tr-t b">Settings</div><button class="b" data-act="tr-close">Done</button></div>
+    <div class="tr-sbody">
+      <div class="tr-list">
+        <div class="tr-row"><div class="tr-main"><div class="tr-t">Training data</div></div><span class="tr-v">${LOCAL ? "test copy" : esc(REPO)}</span></div>
+        <div class="tr-row"><div class="tr-main"><div class="tr-t">Last updated</div></div><span class="tr-v">${d?.fetched ? new Date(d.fetched).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "never"}</span></div>
+        <div class="tr-row"><div class="tr-main"><div class="tr-t">Logs waiting to upload</div></div><span class="tr-v">${T.queue.length}</span></div>
+        <div class="tr-row"><div class="tr-main"><div class="tr-t">Logs in the repo</div></div><span class="tr-v">${d?.logs?.length ?? 0}</span></div>
+      </div>
+      <button class="tr-btn gray" data-act="tr-refresh-close">${G.refresh} Refresh now</button>
+      <a class="tr-btn gray" href="https://github.com/${REPO}" target="_blank" rel="noopener">Open data on GitHub</a>
+      <button class="tr-btn danger" data-act="tr-disconnect">Disconnect this phone</button>
+      <div class="tr-foot tr-center">Trainer · version 16. The token only opens ${esc(REPO)} and never leaves this phone.</div>
+    </div></div>`;
+  $("tr-sheet").hidden = false;
+  document.body.classList.add("tr-noscroll");
+}
+function toast(msg) {
+  let el = $("tr-toast");
+  if (!el) { el = document.createElement("div"); el.id = "tr-toast"; document.body.appendChild(el); }
+  el.textContent = msg; el.classList.add("on");
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2200);
+}
+async function quickLog(id) {
+  const s = findSession(id);
+  if (!s) return;
+  const today = isoToday();
+  const obj = { session: id, date: s.date <= today ? s.date : today, logged_at: new Date().toISOString(), source: "app-quick",
+    effort: null, load: "right", exercises: loggable(s).map(b => ({ name: b.name, planned: plannedText(b), done: "as planned" })),
+    run_pace: null, minutes: null, note: "", processed_by_coach: null };
+  await storeLog(obj, `log: ${s.code} ${s.title} (app, as planned)`);
+  toast(`${s.code} logged as planned`);
+}
+async function storeLog(obj, msg) {
+  const path = `log/${obj.date}-${obj.session}.json`;
+  let queued = false;
+  try { await putFile(path, obj, msg); }
+  catch (e) { T.queue.push({ path, obj, msg }); store.set("tr-queue", T.queue); queued = true; }
+  const name = path.slice(4);
+  if (T.data && !T.data.logs.includes(name)) { T.data.logs.push(name); store.set("tr-cache", T.data); }
+  render();
+  return queued;
+}
 function closeSheet() { $("tr-sheet").hidden = true; $("tr-sheet").innerHTML = ""; document.body.classList.remove("tr-noscroll"); }
 
 async function saveLog(id) {
@@ -440,14 +487,11 @@ async function saveLog(id) {
     exercises, run_pace: pace || null, minutes: Number($("tr-sheet").dataset.minutes) || null,
     note: $("tr-note").value.trim(), processed_by_coach: null,
   };
-  const path = `log/${obj.date}-${id}.json`, msg = `log: ${s.code} ${s.title} (app)`;
   const btn = $("tr-sheet").querySelector('[data-act="tr-save-log"]');
   btn.textContent = "Saving…";
-  try { await putFile(path, obj, msg); }
-  catch (e) { T.queue.push({ path, obj, msg }); store.set("tr-queue", T.queue); }
-  const name = path.slice(4);
-  if (T.data && !T.data.logs.includes(name)) { T.data.logs.push(name); store.set("tr-cache", T.data); }
+  const queued = await storeLog(obj, `log: ${s.code} ${s.title} (app)`);
   closeSheet(); render();
+  toast(queued ? "No connection. Saved, uploads later" : `${s.code} saved for the coach`);
 }
 
 // ---------- plan timers inside the Timers tab ----------
@@ -462,7 +506,7 @@ function renderPlanTimers() {
 
 // ---------- events ----------
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab],[data-session],[data-start],[data-log],[data-week],[data-act^='tr-'],[data-eff],[data-load],.tr-lex .tr-row");
+  const t = e.target.closest("[data-quick],[data-tab],[data-session],[data-start],[data-log],[data-week],[data-act^='tr-'],[data-eff],[data-load],.tr-lex .tr-row");
   if (!t) return;
   if (t.matches(".tr-lex .tr-row")) {
     const inp = t.parentElement.querySelector("input[data-done]");
@@ -471,6 +515,7 @@ document.addEventListener("click", e => {
   }
   if (t.dataset.eff) { t.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === t)); $("tr-eff-l").textContent = t.dataset.eff; return; }
   if (t.dataset.load) { t.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === t)); return; }
+  if (t.dataset.quick) { e.stopPropagation(); return quickLog(t.dataset.quick); }
   if (t.dataset.tab) return setTab(t.dataset.tab);
   if (t.dataset.start) { e.stopPropagation(); return startSession(t.dataset.start); }
   if (t.dataset.log) { e.stopPropagation(); return openLog(t.dataset.log); }
@@ -486,11 +531,12 @@ document.addEventListener("click", e => {
     if (!v) return;
     T.token = v; store.set("tr-token", v); load();
   }
-  if (act === "tr-settings") {
-    if (confirm("Disconnect training data on this phone? You can paste a new token afterwards.")) {
-      T.token = ""; T.data = null; store.set("tr-token", ""); store.set("tr-cache", null); render();
-    }
+  if (act === "tr-settings") openSettings();
+  if (act === "tr-disconnect") {
+    if (t.dataset.armed !== "1") { t.dataset.armed = "1"; t.textContent = "Tap again to disconnect"; return; }
+    T.token = ""; T.data = null; store.set("tr-token", ""); store.set("tr-cache", null); closeSheet(); render();
   }
+  if (act === "tr-refresh-close") { closeSheet(); load(); }
 });
 $("tr-sheet").addEventListener("click", e => { if (e.target.id === "tr-sheet") closeSheet(); });
 
