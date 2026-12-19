@@ -38,7 +38,7 @@
   <button id="load" class="flat">Add</button>
   <p id="err" class="err"></p>
   <button id="check-update" class="flat">Check for updates</button>
-  <p id="update-status" role="status">Version 21</p>
+  <p id="update-status" role="status">Version 22</p>
 </main>
 
 <!-- Trainer: schema, week, doel, wijzigingen (trainer.js) -->
@@ -143,6 +143,8 @@
   <div id="mini-progress"></div>
 </aside>
 <nav id="tr-tabs" class="tr-tabbar" hidden></nav>
+<button hidden id="peek-bg" aria-label="Sluiten" data-act="tr-back"></button>
+<section id="session-layer" hidden role="dialog" aria-label="Trainingsdetails"></section>
 <div id="tr-sheet" hidden></div>
 
 <script src="app.js"></script>

@@ -1,0 +1,14 @@
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
+const code=fs.readFileSync(__dirname+"/../trainer.js","utf8");
+const match=vm.runInNewContext(code.slice(code.indexOf("function matchDays"),code.indexOf("const corrections"))+";matchDays",{diffDays:(a,b)=>(Date.parse(b)-Date.parse(a))/86400000});
+const a={id:"A",date:"2026-12-01",duration_min:60},b={...a,id:"B",date:"2026-12-02"};
+const days={"2026-12-03":{sessions:1,minutes:55}},run=(s,l=[],d=days,o={})=>match(s,l,d,"2026-12-19",o);
+assert.equal(run([a]).A.date,"2026-12-03");
+assert.equal(Object.keys(run([a,b])).length,0);
+assert.equal(run([a,b],[],days,{B:"2026-12-03"}).B.manual,true);
+assert.equal(run([a],[],days,{A:false}).A,undefined);
+assert.equal(run([a],["2026-12-01-A.json"]).A,undefined);
+assert.equal(run([{...a,code:"RACE"}]).A,undefined);
+assert.equal(run([a],[],{"2026-12-01":{sessions:2,minutes:60}}).A,undefined);
+assert.equal(run([a],[],{"2026-12-01":{sessions:1,minutes:12}}).A,undefined);
+console.log("PASS shifted, ambiguous, overrides, conflicts, race and partial sessions");

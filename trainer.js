@@ -114,10 +114,74 @@ function allSessions() {
   return Object.values(T.data.cycles).flatMap(c => c.sessions.map(s => ({ ...s, cycle: c.id })));
 }
 const loggedIds = () => new Set((T.data?.logs || []).map(n => n.replace(/\.json$/, "").slice(11)));
+// One Edge day can cover at most one plan entry. Never infer sets or a race result.
+function matchDays(sessions,logs,days,today,choices={}){
+  const found={}, reserved=new Set(logs.map(f=>f.slice(0,10)));
+  const ids=new Set(logs.map(f=>f.slice(11,-5)));
+  const eligible=sessions.filter(s=>s.date<=today && s.code!=="RACE" && !ids.has(s.id) && s.status!=="done");
+  for(const s of sessions)if(ids.has(s.id)||s.status==="done")reserved.add(s.date);
+  const candidates=Object.keys(days).filter(d=>d<=today && days[d].sessions>0 && days[d].minutes>0).sort();
+  function assign(s,d,manual){
+    found[s.id]={date:d,manual,minutes:days[d].minutes};
+    reserved.add(d);
+  }
+  for(const s of eligible){
+    const d=choices[s.id];
+    if(d>=s.date && candidates.includes(d) && !reserved.has(d))assign(s,d,true);
+  }
+  for(const lag of [0,1,2,3]){
+    for(const d of candidates){
+      if(reserved.has(d)||days[d].sessions!==1)continue;
+      const options=eligible.filter(s=>!found[s.id] && choices[s.id]!==false && s.duration_min>0 &&
+        !s.optional && s.status!=="skipped" && s.date<=d && diffDays(s.date,d)<=3 &&
+        days[d].minutes>=Math.max(15,s.duration_min*.70) && days[d].minutes<=1.35*s.duration_min);
+      const possible=options.filter(s=>diffDays(s.date,d)===lag);
+      if(possible.length!==1 || (lag && options.length!==1))continue;
+      const s=possible[0];
+      if(lag && sessions.some(x=>x.date===d && x.id!==s.id))continue;
+      if(lag && candidates.some(x=>x!==d&&!reserved.has(x)&&x>=s.date&&diffDays(s.date,x)<=3 &&
+        days[x].sessions===1 && days[x].minutes>=s.duration_min*.7 && days[x].minutes<=1.35*s.duration_min))continue;
+      assign(s,d,false);
+    }
+  }
+  return found;
+}
+const corrections=store.get("coach-edge-choice", {});
+let matches={};
+function actualDate(s){
+  const log=T.data.logs.find(f=>f.slice(11,-5)===s.id);
+  return log?.slice(0,10)||matches[s.id]?.date||s.date;
+}
+function edgeStatus(s){
+  const x=matches[s.id];
+  if(!x)return "";
+  return (x.manual?"Edge bevestigd":"Edge · schatting")+" · "+briefDate(x.date)+" · "+x.minutes+" min";
+}
+function matchControl(s){
+  if(s.code==="RACE"||s.date>isoToday()||s.status==="done"||loggedIds().has(s.id))return "";
+  const x=matches[s.id], days=T.data.metrics?.days||{};
+  const taken=new Set([...Object.values(matches).map(m=>m.date),...T.data.logs.map(f=>f.slice(0,10))]);
+  const dates=Object.keys(days).sort().filter(d=>d>=s.date && d<=isoToday() && days[d].sessions===1 && (!taken.has(d)||d===x?.date));
+  return `<details class="tc-panel"><summary>${x?"✓ "+edgeStatus(s):"Later gedaan? Koppel Edge"}</summary>
+    <p>Automatisch bij één passende sessie op dezelfde dag of maximaal drie dagen later. Dit bevestigt geen oefeningen of gewichten. Correcties blijven op dit toestel.</p>
+    <label class="match-choice">Uitgevoerd op<select data-match="${esc(s.id)}">
+    <option value="auto" ${corrections[s.id]===undefined?"selected":""}>Automatisch</option>
+    <option value="none" ${corrections[s.id]===false?"selected":""}>Open laten</option>
+    ${dates.map(d=>`<option value="${d}" ${corrections[s.id]===d?"selected":""}>${d} · ${days[d].minutes} min</option>`).join("")}</select></label></details>`;
+}
+document.addEventListener("change",e=>{
+  const id=e.target.dataset.match;
+  if(!id)return;
+  if(e.target.value==="auto")delete corrections[id];else corrections[id]=e.target.value==="none"?false:e.target.value;
+  store.set("coach-edge-choice",corrections);
+  render();toast("Edge-koppeling bijgewerkt");
+});
+
 function stateOf(s, logged = loggedIds()) {
+  if(matches[s.id])return "done";
   const today = isoToday();
   if (logged.has(s.id) || s.status === "done") return "done";
-  if (s.status === "skipped") return "skipped";
+  if (s.status === "skipped" && s.code==="RACE") return "skipped";
   if (s.date === today) return "today";
   if (s.date < today) return s.optional ? "missed-opt" : "tolog";
   return "planned";
@@ -215,6 +279,7 @@ function coachBrief(today,hero,g){
     <p>Gewicht geeft context bij je krachtprogressie en bepaalt je trainingsbelasting niet.</p>`:"<p>Nog geen Fitdays-weging via Apple Health.</p>";
   const lastDay=last&&days[last.date], after=last&&days[addDays(last.date,1)];
   const plan=`<p>Laatste 7 dagen · ${finished} gelogd in je schema. Edge registreerde ${observed} sessie${observed===1?"":"s"} t/m ${briefDate(m?.backup)}. De gegevens kunnen overlappen.</p>
+  ${line("Voorlopig gekoppeld",Object.values(matches).filter(x=>!x.manual && x.date>=addDays(today,-6)).length)}
   ${missing.length?`<button data-session="${esc(missing.at(-1).id)}">Nog te bevestigen · ${briefDate(missing.at(-1).date)} ›</button>`:""}${last?`<button data-session="${esc(last.id)}">Laatste log · ${briefDate(last.date)} · ${esc(last.title)} ›</button>
     ${line("Strain die dag",metric(lastDay?.strain))}${line("Readiness → volgende dag",metric(lastDay?.recovery)+" → "+metric(after?.recovery))}`:"<p>Nog geen trainingslog.</p>"}`;
   return `<div class="tc-cover brief">
@@ -222,7 +287,8 @@ function coachBrief(today,hero,g){
     <button data-tab="goal">${esc(g.title)} · ${Math.max(0,diffDays(today,g.date))} d ›</button></div>
     <h2>${recovery?"Herstel voorop":hero?esc(hero.title):"Geen sessie gepland"}</h2>
     <p>${recovery?esc(g.coach_note||note):hero?briefDate(hero.date)+" · "+esc(hero.location||"")+(hero.duration_min?" · "+hero.duration_min+" min":""):esc(note)}</p>
-    ${hero?`<button class="brief-action" data-session="${esc(hero.id)}"><span>${recovery?esc(hero.title):"Bekijk de sessie"}<small>${dateIsToday?"Vandaag":briefDate(hero.date)} · ${esc(hero.code)}${hero.duration_min?" · "+hero.duration_min+" min":""}${hero.outlook?.event_id?" · Outlook":""}</small></span>›</button>`:""}
+    ${g.id==="ridderSterk-2027"?'<img class="race-art" src="finish.svg" alt="RidderSterk">':""}
+  ${hero?`<button class="brief-action" data-session="${esc(hero.id)}"><span>${recovery?esc(hero.title):"Bekijk de sessie"}<small>${dateIsToday?"Vandaag":briefDate(hero.date)} · ${esc(hero.code)}${hero.duration_min?" · "+hero.duration_min+" min":""}${hero.outlook?.event_id?" · Outlook":""}</small></span>›</button>`:""}
     ${!recovery && hero && stateOf(hero,logs)!=="done"?`<button class="tr-btn fill" data-start="${esc(hero.id)}">${G.play} Start sessie</button>`:""}
   </div>
   <div class="brief-label">Jouw signalen <span>${T.data.stale?"Opgeslagen gegevens":"Tik voor uitleg"}</span></div>
@@ -420,14 +486,69 @@ function planSwitch(month,day) {
   return `<div class="tr-segc cal-switch"><button data-week="${diffDays(mondayOf(isoToday()),mondayOf(day))/7}" class="${month?"":"on"}">Week</button><button data-month="${day}" class="${month?"on":""}">Maand</button></div>`;
 }
 const calStates = {
-  done:["✓","Gedaan"],skipped:["×","Overgeslagen"],tolog:["?","Niet gelogd"],
+  done:["✓","Gedaan"],skipped:["×","Overgeslagen"],tolog:["?","Open"],
   "missed-opt":["○","Optioneel"],planned:["•","Gepland"],today:["•","Vandaag"],
-  bonus:["○","Optioneel"],edge:["◇","Edge"]
+  bonus:["○","Optioneel"],edge:["◇","Edge"],later:["↗","Verplaatst"],estimate:["✓","Edge-schatting"]
 };
 function planFocus(text){
   if(goalOf(activeCycle())?.coach_mode!=="recovery")return text;
   return (text||"").replace(/Deadlift naar 100 kg/i,"Deadliftdoel gepauzeerd");
 }
+function monthGoals(list,first,end,state,events){
+  const M=T.data.metrics, days=M?.days||{}, today=isoToday(), current=first<=today&&today<end;
+  const core=list.filter(s=>!s.optional && state(s)!=="skipped");
+  const achieved=core.filter(s=>state(s)==="done"), auto=achieved.filter(s=>matches[s.id]&&!matches[s.id].manual);
+  const behind=core.filter(s=>state(s)==="tolog");
+  const focus=list.find(s=>s.date>=today&&!s.optional)||list.at(-1), c=focus&&T.data.cycles[focus.cycle];
+  const goal=c&&goalOf(c), block=c?.blocks.find(b=>b.id===focus.block);
+  const weeks=[...new Set(list.map(s=>mondayOf(s.date)))];
+  const weighDays=[...new Set((M?.weights||[]).map(w=>w.measured_at.slice(0,10)).filter(d=>d>=first&&d<end))];
+  const paired=achieved.filter(s=>Number.isFinite(days[addDays(actualDate(s),1)]?.recovery));
+  const measured=weeks.filter(mon=>weighDays.some(d=>mondayOf(d)===mon));
+  const recent=(M?.weights||[]).filter(w=>w.measured_at.slice(0,10)<end).at(-1);
+  function bar(title,n,total,note){
+    return `<div class="goal-meter"><div><b>${title}</b><span>${total?n+" / "+total:"—"}</span></div><progress max="${total||1}" value="${n}"></progress><small>${esc(note)}</small></div>`;
+  }
+  const main=goal?.coach_mode==="recovery" && current?"Herstel en ritme":block?.name||"Maanddoelen";
+  const bonusDone=list.filter(s=>s.optional&&state(s)==="done").length;
+  const workouts=core.filter(s=>state(s)==="done").map(actualDate);
+  const recentHRV=workouts.map(d=>M?.days?.[addDays(d,1)]?.hrv).filter(Number.isFinite);
+  const monthWeights=(M?.weights||[]).filter(w=>w.measured_at.slice(0,10)>=first&&w.measured_at.slice(0,10)<end);
+  const showGoal=goal?.monthly_goals?.[monthKey(first)];
+  const target=showGoal?.focus||events.find(b=>b.date>=today)?.what||block?.name||"Geen blok gepland";
+  const pastWeek=new Set(weeks.filter(mon=>mon<=today));
+  const weeksDue=measured.filter(mon=>pastWeek.has(mon)).length;
+  const focusDays=core.filter(s=>s.date<=today);
+  const progress=focusDays.length?Math.round(100*focusDays.filter(s=>state(s)==="done").length/focusDays.length):null;
+  return `<div class="month-goals"><div class="goal-banner"><div><small>${esc(goal?.title||"Coach")} · ${briefDate(goal?.date)}</small><h2>${esc(main)}</h2></div>
+    ${goal?.id==="ridderSterk-2027"?'<img src="finish.svg" alt="RidderSterk">':""}</div>
+    ${bar("Vaste sessies",achieved.length,core.length,auto.length+" via Edge geschat · "+behind.length+" open · "+bonusDone+" bonus gedaan")}
+    <div class="layers" data-group="month"><button data-pane="calendar">Kalender</button><button data-pane="goals">Doelen</button><button data-pane="load">Opbouw</button></div></div>
+    <div data-layer="goals">
+      <div class="tc-panel"><strong>${esc(target)}</strong><p>${esc(current&&goal?.coach_mode==="recovery"?goal.coach_note:planFocus(block?.focus||"Geen schema in deze maand."))}</p>
+      ${progress!==null?line("Tot nu toe · inclusief schattingen",progress+"%"):""}
+      ${bar("Edge · herstel na training",paired.length,core.length,"Doel: een readiness-meting de ochtend na elke vaste training.")}
+      ${recentHRV.length?line("HRV na training · "+recentHRV.length+" metingen",metric(Math.round(recentHRV.reduce((a,b)=>a+b,0)/recentHRV.length)," ms")):""}
+      ${bar("Fitdays · weegmomenten",measured.length,weeks.length,"Doel: één weging per schemaweek in deze maand.")}
+      ${pastWeek.size?line("Schemaweken tot nu toe",weeksDue+" / "+pastWeek.size+" gewogen"):""}
+      ${weighDays.length>=2?line("Verschil deze maand",metric(+(monthWeights.at(-1).weight_kg-monthWeights[0].weight_kg).toFixed(2)," kg")):""}
+      ${recent?line("Laatste weging · "+briefDate(recent.measured_at.slice(0,10)),metric(recent.weight_kg," kg")):""}
+      <p>Dit zijn meetdoelen. In herstelmodus blijft het trainingsvolume voorlopig.</p></div>
+      ${events.length?`<div class="tr-sh"><h2>Deze maand</h2></div><div class="tr-list">${events.map(b=>`<button class="tc-link" data-day="${b.date}">${esc(b.what)}<span>${briefDate(b.date)} ›</span></button>`).join("")}</div>`:""}
+      ${(goal?.milestones||[]).length?`<details class="tc-panel" open><summary>Coachdoelen · hele traject</summary>${goal.milestones.map(m=>`<p><b>${esc(m.label)}</b> · ${esc(m.target)}<br>${esc(m.result||"Nog niet bevestigd")}</p>`).join("")}</details>`:""}
+      ${behind.length?`<details class="tc-panel"><summary>Nog te koppelen · ${behind.length}</summary>${behind.map(s=>`<button class="tc-link" data-session="${esc(s.id)}">${esc(s.title)} <span>${briefDate(s.date)} ›</span></button>`).join("")}</details>`:""}
+    </div>`;
+}
+function showLayer(name){
+  T.pane=name;
+  document.querySelectorAll("[data-pane]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pane===name)));
+  document.querySelectorAll("[data-layer]").forEach(p=>p.hidden=p.dataset.layer!==name);
+}
+document.addEventListener("click",e=>{
+  const tab=e.target.closest("[data-pane]");
+  if(tab)showLayer(tab.dataset.pane);
+});
+
 function monthView(){
   const today=isoToday(), day=T.calendarDay||today, first=monthKey(day)+"-01", end=moveMonth(first,1);
   const logs=loggedIds(), sessions=allSessions().sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
@@ -439,24 +560,23 @@ function monthView(){
   const cycles=T.data.cycles, metrics=T.data.metrics?.days||{};
   const logDays=new Set(T.data.logs.map(n=>n.slice(0,10)));
   const on=d=>list.filter(s=>s.date===d);
-  const done=list.filter(s=>state(s)==="done").length;
-  const scheduled=list.filter(s=>["planned","today"].includes(state(s)));
-  const unknown=list.filter(s=>state(s)==="tolog").length;
+
   const marks=k=>`<i class="cal-mark ${k}">${calStates[k][0]}</i>`;
   const start=mondayOf(first), count=Math.ceil(diffDays(start,end)/7)*7;
   const grid=Array.from({length:count},(_,i)=>{
     const d=addDays(start,i);
     if(d<first||d>=end)return '<span></span>';
-    const kinds=[...new Set(on(d).map(state))];
-    if(logDays.has(d)&&!kinds.includes("done"))kinds.unshift("done");
-    if(metrics[d]?.sessions && !kinds.includes("done"))kinds.push("edge");
+    const kinds=[...new Set(on(d).map(s=>actualDate(s)!==d?"later":matches[s.id]&&!matches[s.id].manual?"estimate":state(s)))];
+    if(Object.values(matches).some(x=>x.date===d&&!x.manual)&&!kinds.includes("estimate"))kinds.push("estimate");
+    if((logDays.has(d)||Object.values(matches).some(x=>x.date===d&&x.manual))&&!kinds.includes("done"))kinds.unshift("done");
+    if(metrics[d]?.sessions && !kinds.includes("done") && !kinds.includes("estimate"))kinds.push("edge");
     const race=on(d).some(s=>s.code==="RACE");
     return `<button data-day="${d}" aria-label="${d} ${kinds.map(k=>calStates[k][1]).join(", ")}" aria-pressed="${d===day}" class="${d===today?"now":""} ${race?"race-day":""}"><span>${D(d).getDate()}</span><div>${kinds.map(marks).join("")}</div></button>`;
   }).join("");
   const goalDates=T.data.goals.goals.flatMap(g=>[...(g.benchmarks||[]),{date:g.date,what:g.title}]);
   function item(s){
-    const k=state(s), c=cycles[s.cycle];
-    return `<button class="cal-item" data-session="${esc(s.id)}">${marks(k)}<span><b>${esc(s.title)}</b><small>${esc(s.code)} · ${calStates[k][1]}${s.duration_min?" · "+s.duration_min+" min":""}${s.outlook?.event_id?" · Outlook":""}</small></span>${chev}</button>`;
+    const k=matches[s.id]&&!matches[s.id].manual?"estimate":state(s);
+    return `<button class="cal-item" data-session="${esc(s.id)}">${marks(k)}<span><b>${esc(s.title)}</b><small>${esc(s.code)} · ${edgeStatus(s)||calStates[k][1]}${s.duration_min&&!matches[s.id]?" · "+s.duration_min+" min":""}${s.outlook?.event_id?" · Outlook":""}</small></span>${chev}</button>`;
   }
   const monthsWeeks=[...new Set(list.map(s=>mondayOf(s.date)))];
   const volumes=monthsWeeks.map(mon=>{
@@ -485,26 +605,28 @@ function monthView(){
   const milestones=events.map(b=>`<button class="tc-link" data-day="${b.date}">${esc(b.what)}<span>${shortDay(b.date)} ›</span></button>`).join("");
   const days=[...new Set([...sessions.map(s=>monthKey(s.date)),monthKey(today)])].sort();
   const jump=days.map(m=>`<button data-month="${m}-01" class="${m===monthKey(day)?"current":""}">${nlDate(m+"-01",{month:"short"})}<small>${m.slice(2,4)}</small></button>`).join("");
-  const here=on(day), info=metrics[day], records=trainingLogs(day);
+  const here=[...on(day),...sessions.filter(s=>s.date!==day && actualDate(s)===day)], info=metrics[day], records=trainingLogs(day);
   const after=metrics[addDays(day,1)];
   return `${planSwitch(true,day)}
   <div class="cal-heading"><button data-month="${moveMonth(day,-1)}" aria-label="Vorige maand">‹</button><h1>${monthLabel(day)}</h1><button data-month="${end}" aria-label="Volgende maand">›</button></div>
   <div class="cal-jump">${jump}</div>
-  <div class="tr-stats"><div><b>${done}</b><span>Gedaan</span></div><div><b>${scheduled.length}</b><span>Te gaan</span></div><div><b>${unknown}</b><span>Niet gelogd</span></div></div>
+  ${monthGoals(list,first,end,state,events)}
+  <div data-layer="calendar">
   <div class="cal-card"><div class="cal-grid">${"MDWDVZZ".split("").map(t=>`<small>${t}</small>`).join("")}${grid}</div>
-  <div class="cal-key">${["done","planned","skipped","tolog","bonus","edge"].map(k=>`<span>${marks(k)} ${calStates[k][1]}</span>`).join("")}</div></div>
+  <div class="cal-key">${["done","estimate","later","planned","skipped","tolog","bonus","edge"].map(k=>`<span>${marks(k)} ${calStates[k][1]}</span>`).join("")}</div></div>
   <div id="cal-focus" class="tr-sh"><h2>${nlDate(day,{weekday:"long",day:"numeric",month:"long"})}</h2><button class="tr-tint" data-month="${today}">Vandaag</button></div>
   <div class="tr-list">${here.map(item).join("")||'<p class="tr-pad tr-s">Geen schematraining</p>'}</div>
   ${records}
   ${measurementOn(day)}
   ${info?`<details class="tc-panel"><summary>Edge · ${info.sessions?info.sessions+(info.sessions===1?" sessie · ":" sessies · ")+info.minutes+" min":"Dagwaarden"}</summary>
     ${line("Strain",metric(info.strain))}${line("Balans",metric(info.tsb))}${line("Readiness → morgen",metric(info.recovery)+" → "+metric(after?.recovery))}${line("HRV → morgen",metric(info.hrv)+" → "+metric(after?.hrv))}</details>`:""}
-  <div class="tr-sh"><h2>Maandopbouw</h2><a data-tab="goal">Doelen ›</a></div>
+  </div><div data-layer="load">
+  <div class="tr-sh"><h2>Maandopbouw</h2></div>
   ${goalOf(activeCycle())?.coach_mode==="recovery" && end>today?'<div class="tr-foot">Herstelmodus · het programma hieronder is voorlopig.</div>':""}
   ${graph}
   ${blocks.map(b=>`<div class="tc-panel"><strong>${esc(b.name)}</strong><p>${esc(planFocus(b.focus))}</p></div>`).join("")}
   ${milestones?`<div class="tr-list">${milestones}</div>`:""}
-  ${weekGroups||'<p class="tr-foot">Geen schema voor deze maand.</p>'}`;
+  ${weekGroups||'<p class="tr-foot">Geen schema voor deze maand.</p>'}</div>`;
 }
 
 function weekView() {
@@ -529,7 +651,7 @@ function weekView() {
 
   <div class="tr-list">${ses.length ? ses.map(s => {
     const st = stateOf(s, logged);
-    const sub = st === "skipped" ? `<div class="tr-s red">Skipped${s.outlook?.deleted_seen ? " · removed from Outlook" : ""}</div>`
+    const sub = matches[s.id] ? `<div class="tr-s">${edgeStatus(s)}</div>` : st === "skipped" ? `<div class="tr-s red">Skipped${s.outlook?.deleted_seen ? " · removed from Outlook" : ""}</div>`
       : st === "tolog" ? `<div class="tr-s orange">Done? Not logged yet</div>`
       : `<div class="tr-s">${esc(s.time || "")} · ${esc(s.location)}${s.with?.length ? " · with " + esc(s.with.join(", ")) : ""}</div>`;
     return `<div class="tr-row wk ${st === "skipped" ? "struck" : ""}" data-session="${s.id}"><div class="tr-dt"><small>${dayShort(s.date)}</small><b class="${s.date === today ? "tint" : ""}">${D(s.date).getDate()}</b></div>
@@ -605,8 +727,8 @@ function blockRows(blocks) {
   }).join("");
 }
 
-function sessionView() {
-  const s = findSession(T.session);
+function sessionView(id=T.session) {
+  const s = findSession(id);
   if (!s) return `<p class="tr-p">Session not found.</p>`;
   const c = T.data.cycles[s.cycle], st = stateOf(s), preview=goalOf(activeCycle())?.coach_mode==="recovery"||s.date<isoToday();
   return `<div class="tr-nav"><button class="tr-back" data-act="tr-back">${G.back}<span>${esc(tabsDef.find(t => t[0] === T.tab)[1])}</span></button></div>
@@ -614,20 +736,22 @@ function sessionView() {
   <div class="tr-lt"><h1 class="tr-h1s">${esc(s.title)}</h1></div>
   <div class="tr-s tr-ml">${s.duration_min?s.duration_min+" min · ":""}${esc(s.location)}</div>
   <div class="tr-list tr-mt">
-    <div class="tr-row ic"><div class="tr-sq b">${G.cal}</div><div class="tr-main"><div class="tr-t">${dayMid(s.date)}${s.time ? ", " + esc(s.time) : ""}</div><div class="tr-s">${s.optional ? "Optioneel, niet in Outlook" : s.outlook?.event_id ? "In Scholt-Outlook" : "Not in Outlook yet"}</div></div>${st === "done" ? '<span class="tr-cap g">Done</span>' : st === "skipped" ? '<span class="tr-cap r">Skipped</span>' : s.outlook?.event_id ? '<span class="tr-cap g">Synced</span>' : ""}</div>
+    <div class="tr-row ic"><div class="tr-sq b">${G.cal}</div><div class="tr-main"><div class="tr-t">${dayMid(s.date)}${s.time ? ", " + esc(s.time) : ""}</div><div class="tr-s">${s.optional ? "Optioneel, niet in Outlook" : s.outlook?.event_id ? "In Scholt-Outlook" : "Not in Outlook yet"}</div></div>${matches[s.id]&&!matches[s.id].manual?'<span class="tr-cap gr">Geschat</span>':st === "done" ? '<span class="tr-cap g">Done</span>' : st === "skipped" ? '<span class="tr-cap r">Skipped</span>' : s.outlook?.event_id ? '<span class="tr-cap g">Synced</span>' : ""}</div>
     ${s.notes ? `<div class="tr-row ic"><div class="tr-sq y">${G.bubble}</div><div class="tr-main"><div class="tr-t">Coachnotitie</div><div class="tr-s">${esc(s.notes)}</div></div></div>` : ""}
   </div>
   ${coachNote(goalOf(c))}
-  ${trainingLogs(s.date)}
-  ${dayDetail(s.date,false)}
+  ${matchControl(s)}
+  ${trainingLogs(actualDate(s))}
+  ${dayDetail(actualDate(s),false)}
   <div class="tr-sh"><h2>Trainingsblokken</h2><a>${s.blocks.length}</a></div>
   <div class="tr-list">${blockRows(s.blocks)}</div>
-  <div class="tr-bbar"><button class="tr-btn ${preview?"gray":"fill"}" data-start="${s.id}">${G.play} ${preview?"Timer bekijken":"Start sessie"}</button><button class="tr-sub-btn" data-log="${s.id}">${st === "done" ? "Log aanpassen" : "Training loggen"}</button></div>`;
+  <div class="tr-bbar"><button class="tr-btn ${preview?"gray":"fill"}" data-start="${s.id}">${G.play} ${preview?"Timer bekijken":"Start sessie"}</button><button class="tr-sub-btn" data-log="${s.id}">${loggedIds().has(s.id) ? "Log aanpassen" : "Training loggen"}</button></div>`;
 }
 
 function render() {
   const v = $("tr-view");
   if (!v) return;
+  if(T.data)matches=matchDays(allSessions(),T.data.logs,T.data.metrics?.days||{},isoToday(),corrections);
   paintTabs();
   renderPlanTimers();
   if (T.tab === "timers") return;
@@ -653,14 +777,25 @@ function render() {
       v.querySelectorAll("details").forEach((el,i)=>{if(opened.includes(i))el.open=true});
     }
   } catch (e) { v.innerHTML = `<p class="tr-p tr-errtxt">Could not show this screen: ${esc(e.message)}</p>`; console.error(e); }
+  if(v.querySelector("[data-pane]"))showLayer(T.pane||"calendar");
   const strip=v.querySelector(".cal-jump"), current=strip?.querySelector(".current");
   if(current)strip.scrollLeft=current.offsetLeft-strip.offsetLeft-strip.clientWidth/2+current.offsetWidth/2;
+  if(T.peek)$("session-layer").innerHTML=sessionView(T.peek);
   voiceCoach.paint();
   v.classList.toggle("with-bbar", !!T.session);
 }
 
 // ---------- navigation ----------
+function closePeek(){
+  T.peek=null;
+  $("peek-bg").hidden=true;
+  $("session-layer").hidden=true;
+  $("session-layer").innerHTML="";
+  document.body.classList.remove("tr-noscroll");
+}
+document.addEventListener("keydown",e=>{if(e.key==="Escape" && T.peek && $("tr-sheet").hidden)closePeek();});
 function setTab(tab) {
+  if(T.peek)closePeek();
   if(tab==="week" && T.month===undefined)T.month=true;
   T.tab = tab; T.session = null;
   if (tab === "timers") { showView("home"); renderHome(); paintTabs(); renderPlanTimers(); window.scrollTo(0, 0); return; }
@@ -670,6 +805,7 @@ window.trainerMarkTimers = () => { T.tab = "timers"; T.session = null; paintTabs
 window.trainerShow = () => setTab(T.tab === "timers" ? "summary" : T.tab);
 
 function startSession(id, reviewed=false) {
+  if(T.peek)closePeek();
   const s = findSession(id);
   if (!s) return;
   if (!reviewed && goalOf(activeCycle())?.coach_mode==="recovery") {
@@ -747,7 +883,7 @@ function openSettings() {
       <button class="tr-btn gray" data-act="tr-refresh-close">${G.refresh} Refresh now</button>
       <a class="tr-btn gray" href="https://github.com/${REPO}" target="_blank" rel="noopener">Open data on GitHub</a>
       <button class="tr-btn danger" data-act="tr-disconnect">Disconnect this phone</button>
-      <div class="tr-foot tr-center">Trainer · version 16. The token only opens ${esc(REPO)} and never leaves this phone.</div>
+      <div class="tr-foot tr-center">Trainer · version 22. The token only opens ${esc(REPO)} and never leaves this phone.</div>
     </div></div>`;
   $("tr-sheet").hidden = false;
   document.body.classList.add("tr-noscroll");
@@ -762,7 +898,7 @@ async function quickLog(id) {
   const s = findSession(id);
   if (!s) return;
   const today = isoToday();
-  const obj = { session: id, date: s.date <= today ? s.date : today, logged_at: new Date().toISOString(), source: "app-quick",
+  const obj = { session: id, date: s.date <= today ? actualDate(s) : today, logged_at: new Date().toISOString(), source: "app-quick",
     effort: null, load: "right", exercises: loggable(s).map(b => ({ name: b.name, planned: plannedText(b), done: "as planned" })),
     run_pace: null, minutes: null, note: "", processed_by_coach: null };
   await storeLog(obj, `log: ${s.code} ${s.title} (app, as planned)`);
@@ -778,7 +914,7 @@ async function storeLog(obj, msg) {
   render();
   return queued;
 }
-function closeSheet() { $("tr-sheet").hidden = true; $("tr-sheet").innerHTML = ""; document.body.classList.remove("tr-noscroll"); }
+function closeSheet() { $("tr-sheet").hidden = true; $("tr-sheet").innerHTML = ""; document.body.classList.toggle("tr-noscroll",!!T.peek); }
 
 async function saveLog(id) {
   const s = findSession(id), ex = loggable(s);
@@ -792,7 +928,7 @@ async function saveLog(id) {
   const pace = $("tr-pace")?.value.trim();
   const today = isoToday();
   const obj = {
-    session: id, date: s.date <= today ? s.date : today, logged_at: new Date().toISOString(), source: "app",
+    session: id, date: s.date <= today ? actualDate(s) : today, logged_at: new Date().toISOString(), source: "app",
     effort: eff ? Number(eff.dataset.eff) : null, load: load ? load.dataset.load : null,
     exercises, run_pace: pace || null, minutes: Number($("tr-sheet").dataset.minutes) || null,
     note: $("tr-note").value.trim(), processed_by_coach: null,
@@ -839,6 +975,7 @@ document.addEventListener("click", e => {
   if (t.dataset.start) { e.stopPropagation(); return startSession(t.dataset.start); }
   if (t.dataset.log) { e.stopPropagation(); return openLog(t.dataset.log); }
   if(t.dataset.month || t.dataset.day){
+    if(t.dataset.day || !t.closest(".cal-heading,.cal-jump"))T.pane="calendar";
     const d=t.dataset.day || t.dataset.month;
     const firstSession=allSessions().find(s=>monthKey(s.date)===monthKey(d));
     T.calendarDay=t.dataset.month && d.endsWith("-01") && d!==isoToday() && firstSession?firstSession.date:d;T.month=true;T.session=null;T.tab="week";
@@ -852,11 +989,23 @@ document.addEventListener("click", e => {
   }
   if(t.dataset.week!==undefined){T.month=false;T.weekOffset=Number(t.dataset.week);return setTab("week");}
   if(t.dataset.session){
+    if(T.peek)closePeek();
+    if(["summary","week","progress","goal"].includes(T.tab) && !T.session){
+      const drawer=$("session-layer");
+      T.peek=t.dataset.session;
+      drawer.innerHTML=sessionView(T.peek);
+      $("peek-bg").hidden=false;
+      drawer.hidden=false;
+      drawer.scrollTop=0;
+      document.body.classList.add("tr-noscroll");
+      return;
+    }
     T.backScroll=window.scrollY;
     T.session=t.dataset.session;render();window.scrollTo(0,0);return;
   }
   const act = t.dataset.act;
   if (act === "tr-open-timer") {closeSheet();return startSession(t.dataset.id,true);}
+  if (act === "tr-back" && T.peek) return closePeek();
   if (act === "tr-back") { T.session = null; render(); window.scrollTo(0,T.backScroll||0); }
   if (act === "tr-refresh") load();
   if (act === "tr-close") closeSheet();
@@ -876,7 +1025,7 @@ document.addEventListener("click", e => {
 $("tr-sheet").addEventListener("click", e => { if (e.target.id === "tr-sheet") closeSheet(); });
 
 setInterval(() => {
-  if (T.token && !LOCAL && !document.hidden && !$("trainer").hidden && $("tr-sheet").hidden && !T.session && !document.querySelector("#tr-view details[open]") && !document.activeElement.matches("input,textarea")) load();
+  if (T.token && !LOCAL && !document.hidden && !$("trainer").hidden && $("tr-sheet").hidden && !T.session && !T.peek && !document.querySelector("#tr-view details[open]") && !document.activeElement.matches("input,textarea")) load();
 }, 15 * 60 * 1000);
 // ---------- start ----------
 voiceCoach.init();

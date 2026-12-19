@@ -157,3 +157,34 @@ body.docked #trainer,body.docked #home{padding-bottom:calc(var(--tabh) + 130px)}
 #tr-view[data-screen=summary] .tr-sh{margin-top:7px}
 #tr-view[data-screen=summary] .tr-strip{padding:9px}
 @media(max-width:355px){#trainer{padding-inline:10px}.brief-header h1{font-size:18px}.brief-top button{font-size:11px}.signals button{padding:9px 6px}.signals span,.signals em{font-size:10px}.brief-header .tr-avatar{width:36px}.brief-top small{font-size:10px}}
+.brief .race-art{display:block;width:100%;height:auto;margin:0 0 11px;border-radius:10px;max-height:120px;object-fit:contain;background:#203549}
+.tc-finish{height:auto;max-height:165px;object-fit:contain;background:#203549}
+.month-goals{border-radius:16px;background:#202124;overflow:hidden;padding:0 12px 10px;margin:9px 0}
+.goal-banner,.goal-meter>div,.match-choice{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.goal-banner{padding-top:10px}
+.goal-banner small,.goal-meter small{color:#bfc0c6;font-size:12px}
+.goal-banner h2{color:white;font-size:18px;text-transform:none;margin:3px 0}
+.goal-banner img{width:32%;border-radius:9px}
+.goal-meter{margin:12px 0}
+.goal-meter>div{font-size:14px}
+.goal-meter span{color:var(--tint);font-variant-numeric:tabular-nums}
+.goal-meter progress{display:block;margin:7px 0 4px;appearance:none;width:100%;height:7px;accent-color:var(--tint);border-radius:9px;overflow:hidden}
+.goal-meter progress::-webkit-progress-bar{background:#414147}
+.goal-meter progress::-webkit-progress-value{background:var(--tint);border-radius:7px}
+.goal-meter:nth-of-type(2) progress::-webkit-progress-value{background:#75ddf8}
+.goal-meter:nth-of-type(3) progress::-webkit-progress-value{background:#75e4bd}
+.layers{display:flex;background:#131416;padding:3px;border-radius:11px}
+.layers button{font-size:13px;font-weight:600;min-height:38px;flex:1;color:#c1c1c6}
+.layers button[aria-pressed=true]{color:#111;background:var(--tint);border-radius:9px}
+#session-layer{position:fixed;inset:auto 0 0;max-height:84dvh;overflow:auto;background:#111214;z-index:53;box-shadow:0 0 0 100vh #0009;border-radius:23px 23px 0 0;padding:0 14px calc(22px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+#session-layer .tr-nav{position:sticky;top:0;background:#111214;z-index:3;min-height:44px}
+#session-layer .tr-bbar{position:sticky;bottom:0;margin:0;padding:12px;background:#17181b}
+.match-choice{flex-wrap:wrap;font-size:14px;margin-top:12px}
+.match-choice select{font:inherit;font-size:16px;max-width:100%;background:#34353b;border-radius:9px;border:none;padding:10px;color:white}
+@media(prefers-reduced-motion:no-preference){#session-layer:not([hidden]){animation:tr-up .2s ease-out}[data-layer]:not([hidden]){animation:tc-show .16s ease-out}}
+.cal-mark.estimate{color:#75ddf8}.cal-mark.later{color:#c6a9ff}
+#peek-bg{position:fixed;inset:0;background:#0009;z-index:52;width:100%;height:100%}
+#session-layer{box-shadow:0 -4px 20px #0004}
+#session-layer .tr-nav{margin-top:0;padding:5px 0}
+#session-layer .tr-back{min-height:40px}
+.month-goals .goal-meter progress::-webkit-progress-value{background:var(--tint)}
