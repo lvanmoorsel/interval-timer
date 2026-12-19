@@ -230,7 +230,7 @@ function cardHtml(w) {
     mins(totalSeconds(w)),
   ].filter(Boolean).join(" · ");
   return `<div class="card" data-id="${w.id}">
-    <div class="top">
+    <div class="top">${sportIcon(w)}
       <div class="name">${esc(w.title)}${w.fresh ? '<span class="badge">New</span>' : ""}</div>
       <button class="mini fav ${w.favorite ? "on" : ""}" data-act="fav" aria-label="Favourite">${icon("star")}</button>
       <button class="mini" data-act="edit" aria-label="Edit">${icon("edit")}</button>
@@ -695,7 +695,7 @@ async function checkForUpdates(manual = false) {
   try {
     await updateRegistration.update();
     if (manual) $("update-status").textContent = updateRegistration.installing || pendingUpdate
-      ? "Downloading update…" : "Version 23 · Update check complete";
+      ? "Downloading update…" : "Version 24 · Update check complete";
     applyPendingUpdate();
   } catch {
     if (manual) $("update-status").textContent = "Offline · Try again when connected";
@@ -713,7 +713,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
     updateRegistration = reg;
     checkForUpdates();
-  }).catch(() => { $("update-status").textContent = "Version 23 · Offline mode unavailable"; });
+  }).catch(() => { $("update-status").textContent = "Version 24 · Offline mode unavailable"; });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") checkForUpdates();
   });

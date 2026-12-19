@@ -222,3 +222,13 @@ body.docked #trainer,body.docked #home{padding-bottom:calc(var(--tabh) + 130px)}
 .tr-lt h1{overflow-wrap:anywhere}
 .tr-stats div{padding:9px}
 .tr-stats span{font-size:12px}
+.sport-icon{display:inline-grid;place-items:center;flex:none;width:31px;height:31px;border-radius:10px;color:var(--sport);background:color-mix(in srgb,var(--sport) 12%,transparent)}
+.sport-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.tr-row.wk{gap:9px;padding-inline:9px}
+.cal-item{gap:7px;padding-inline:9px}
+.cal-item .sport-icon{width:27px;height:27px}
+.brief-action .sport-icon{color:#191b16;background:#0001}
+.brief-action>span{flex:1}
+.tr-lt:has(.sport-icon){justify-content:flex-start;align-items:center;gap:10px}
+.tr-pcard .sport-icon{float:right}
+@media(max-width:355px){.tr-row.wk{gap:6px;padding-inline:6px}.cal-entry .tr-chev{display:none}}

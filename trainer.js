@@ -289,7 +289,7 @@ function coachBrief(today,hero,g){
     <h2>${recovery?"Herstel voorop":hero?esc(hero.title):"Geen sessie gepland"}</h2>
     <p>${recovery?esc(g.coach_note||note):hero?briefDate(hero.date)+" · "+esc(hero.location||"")+(hero.duration_min?" · "+hero.duration_min+" min":""):esc(note)}</p>
 
-  ${hero?`<button class="brief-action" data-session="${esc(hero.id)}"><span>${recovery?(stateOf(hero,logs)==="done"?"Bekijk trainingslog":esc(hero.title)):"Bekijk de sessie"}<small>${dateIsToday?"Vandaag":briefDate(hero.date)} · ${esc(hero.code)}${hero.duration_min?" · "+hero.duration_min+" min":""}${hero.outlook?.event_id?" · Outlook":""}</small></span>›</button>`:""}
+  ${hero?`<button class="brief-action" data-session="${esc(hero.id)}">${sportIcon(hero)}<span>${recovery?(stateOf(hero,logs)==="done"?"Bekijk trainingslog":esc(hero.title)):"Bekijk de sessie"}<small>${dateIsToday?"Vandaag":briefDate(hero.date)} · ${esc(hero.code)}${hero.duration_min?" · "+hero.duration_min+" min":""}${hero.outlook?.event_id?" · Outlook":""}</small></span>›</button>`:""}
     ${!recovery && hero && stateOf(hero,logs)!=="done"?`<button class="tr-btn fill" data-start="${esc(hero.id)}">${G.play} Start sessie</button>`:""}
   </div>
   ${T.data.stale?'<div class="tr-foot">Opgeslagen gegevens</div>':""}
@@ -623,7 +623,7 @@ function monthView(){
   const goalDates=T.data.goals.goals.flatMap(g=>[...(g.benchmarks||[]),{date:g.date,what:g.title}]);
   function item(s){
     const k=matches[s.id]&&!matches[s.id].manual?"estimate":state(s);
-    return `<button class="cal-item" data-session="${esc(s.id)}">${marks(k)}<span><b>${esc(s.title)}</b><small>${esc(trainingFocus(s)[0])} · ${edgeStatus(s)||calStates[k][1]}${s.duration_min&&!matches[s.id]?" · "+s.duration_min+" min":""}${s.outlook?.event_id?" · Outlook":""}</small></span>${chev}</button>`;
+    return `<button class="cal-item" data-session="${esc(s.id)}">${marks(k)}${sportIcon(s)}<span><b>${esc(s.title)}</b><small>${esc(trainingFocus(s)[0])} · ${edgeStatus(s)||calStates[k][1]}${s.duration_min&&!matches[s.id]?" · "+s.duration_min+" min":""}${s.outlook?.event_id?" · Outlook":""}</small></span>${chev}</button>`;
   }
   const monthsWeeks=[...new Set(list.map(s=>mondayOf(s.date)))];
   const volumes=monthsWeeks.map(mon=>{
@@ -701,7 +701,7 @@ function weekView() {
       : st === "tolog" ? `<div class="tr-s orange">Nog open</div>`
       : `<div class="tr-s">${esc(s.time || "")} · ${esc(s.location)}${s.with?.length ? " · with " + esc(s.with.join(", ")) : ""}</div>`;
     return `<div class="tr-row wk ${st === "skipped" ? "struck" : ""}" data-session="${s.id}"><div class="tr-dt"><small>${dayShort(s.date)}</small><b class="${s.date === today ? "tint" : ""}">${D(s.date).getDate()}</b></div>
-      <div class="tr-main"><div class="tr-t">${esc(s.code)} ${esc(s.title)}${s.status === "moved" ? ' <span class="tr-cap g">Moved</span>' : ""}${s.optional ? ' <span class="tr-cap gr">Bonus</span>' : ""}</div>${sub}</div>${stateIcon(st)}</div>`;
+      ${sportIcon(s)}<div class="tr-main"><div class="tr-t">${esc(s.code)} ${esc(s.title)}${s.status === "moved" ? ' <span class="tr-cap g">Moved</span>' : ""}${s.optional ? ' <span class="tr-cap gr">Bonus</span>' : ""}</div>${sub}</div>${stateIcon(st)}</div>`;
   }).join("") : `<div class="tr-row"><div class="tr-main tr-s">Nothing planned this week.</div></div>`}</div>
   ${journey()}`;
 }
@@ -779,7 +779,7 @@ function sessionView(id=T.session) {
   const c = T.data.cycles[s.cycle], st = stateOf(s), preview=goalOf(activeCycle())?.coach_mode==="recovery"||s.date<isoToday();
   return `<div class="tr-nav"><button class="tr-back" data-act="tr-back">${G.back}<span>${esc(tabsDef.find(t => t[0] === T.tab)?.[1]||"Terug")}</span></button></div>
   <div class="tr-kick"><span class="tr-cap y">${esc(s.code)}</span><span class="tr-cap gr">Week ${s.week} · ${esc(blockName(c, s.block))}</span>${s.with?.length ? `<span class="tr-cap gr">With ${esc(s.with.join(", "))}</span>` : ""}${s.optional ? '<span class="tr-cap gr">Bonus</span>' : ""}</div>
-  <div class="tr-lt"><h1 class="tr-h1s">${esc(s.title)}</h1></div>
+  <div class="tr-lt">${sportIcon(s)}<h1 class="tr-h1s">${esc(s.title)}</h1></div>
   <div class="tr-s tr-ml">${s.duration_min?s.duration_min+" min · ":""}${esc(s.location)}</div>
   ${focusCard(s)}
   <details class="tc-panel"><summary>Planning en coachnotitie</summary><div class="tr-list tr-mt">
@@ -929,7 +929,7 @@ function openSettings() {
       <button class="tr-btn gray" data-act="tr-refresh-close">${G.refresh} Refresh now</button>
       <a class="tr-btn gray" href="https://github.com/${REPO}" target="_blank" rel="noopener">Open data on GitHub</a>
       <button class="tr-btn danger" data-act="tr-disconnect">Disconnect this phone</button>
-      <div class="tr-foot tr-center">Trainer · version 23. The token only opens ${esc(REPO)} and never leaves this phone.</div>
+      <div class="tr-foot tr-center">Trainer · version 24. The token only opens ${esc(REPO)} and never leaves this phone.</div>
     </div></div>`;
   $("tr-sheet").hidden = false;
   document.body.classList.add("tr-noscroll");
@@ -993,7 +993,7 @@ function renderPlanTimers() {
   if (!T.data) { box.innerHTML = ""; return; }
   const today = isoToday(), mon = mondayOf(today), sun = addDays(mon, 6);
   const ses = allSessions().filter(s => s.date >= today && s.date <= addDays(sun, 7) && s.status !== "skipped").slice(0, 6);
-  box.innerHTML = ses.length ? `<h2>From your plan</h2><div class="tr-hscroll">${ses.map(s => `<div class="tr-pcard"><span class="tr-cap ${s.date === today ? "y" : "gr"}">${s.date === today ? "Today" : dayMid(s.date)}</span><div class="tr-t b">${esc(s.code)} · ${esc(s.title)}</div><div class="tr-s">${s.duration_min} min${s.optional ? " · bonus" : ""}</div><button class="tr-play" data-start="${s.id}">${G.play} Start</button></div>`).join("")}</div>` : "";
+  box.innerHTML = ses.length ? `<h2>From your plan</h2><div class="tr-hscroll">${ses.map(s => `<div class="tr-pcard">${sportIcon(s)}<span class="tr-cap ${s.date === today ? "y" : "gr"}">${s.date === today ? "Today" : dayMid(s.date)}</span><div class="tr-t b">${esc(s.code)} · ${esc(s.title)}</div><div class="tr-s">${s.duration_min} min${s.optional ? " · bonus" : ""}</div><button class="tr-play" data-start="${s.id}">${G.play} Start</button></div>`).join("")}</div>` : "";
 }
 
 // ---------- events ----------
