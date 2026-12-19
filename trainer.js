@@ -933,7 +933,7 @@ function openSettings() {
       <button class="tr-btn gray" data-act="tr-refresh-close">${G.refresh} Refresh now</button>
       <a class="tr-btn gray" href="https://github.com/${REPO}" target="_blank" rel="noopener">Open data on GitHub</a>
       <button class="tr-btn danger" data-act="tr-disconnect">Disconnect this phone</button>
-      <div class="tr-foot tr-center">Trainer · version 25. The token only opens ${esc(REPO)} and never leaves this phone.</div>
+      <div class="tr-foot tr-center">Trainer · version 26. The token only opens ${esc(REPO)} and never leaves this phone.</div>
     </div></div>`;
   $("tr-sheet").hidden = false;
   document.body.classList.add("tr-noscroll");

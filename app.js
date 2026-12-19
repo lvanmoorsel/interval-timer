@@ -422,20 +422,23 @@ function cancelCountdown() {
 }
 function scheduleCountdown() {
   cancelCountdown();
-  if (!running || voiceCoach.settings.quiet || muted || !voiceCoach.settings.tones || !ctx || phases[idx]?.manual) return;
+  if (!running || voiceCoach.settings.quiet || muted || voiceCoach.settings.clips || !voiceCoach.settings.tones || !ctx || phases[idx]?.manual) return;
   for (const sec of [3, 2, 1]) {
     const delay = remaining / 1000 - sec;
     if (delay >= 0) countdownNodes.push(beep(880, 0.2, delay, 0.7));
   }
 }
 function unlockAudio() {
-  if (voiceCoach.settings.quiet || muted || !voiceCoach.settings.tones || !(window.AudioContext || window.webkitAudioContext)) return;
-  voiceCoach.mix();
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state !== "running") ctx.resume().catch(() => {});
+  const {quiet,clips,tones,volume}=voiceCoach.settings;
+  if (quiet || muted || !(clips?volume:tones) || !(window.AudioContext || window.webkitAudioContext)) return;
+  if (!voiceCoach.mix() && clips) return;
+  try {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
+  } catch { ctx=null; }
 }
 function beep(freq, dur, delay = 0, vol = 0.5) {
-  if (voiceCoach.settings.quiet || muted || !voiceCoach.settings.tones || !ctx) return;
+  if (voiceCoach.settings.quiet || muted || voiceCoach.settings.clips || !voiceCoach.settings.tones || !ctx) return;
   vol *= voiceCoach.settings.tones/100;
   const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = "sine"; o.frequency.value = freq;
@@ -517,7 +520,7 @@ function finish(completedAt=Date.now()) {
   $("total").textContent = "00:00";
   $("toggle").innerHTML = icon("replay");
   $("complete-set").hidden = true;
-  sound.done(); voiceCoach.speak(voiceCoach.phrase({type:"done"}));
+  sound.done(); voiceCoach.speak(voiceCoach.phrase({type:"done"}),false,"done");
   const secs = workout.type === "gym" ? Math.round(activeMs / 1000) : totalSeconds(workout), now = completedAt;
   workout._activeSeconds = secs;
   workout.lastDone = now; saveLib();
@@ -568,7 +571,7 @@ function toggle() {
     scheduleCountdown();
     if (!timerId) timerId = setInterval(tick, 100);
     if (idx === 0 && remaining === phases[0].dur * 1000)
-      voiceCoach.speak(voiceCoach.phrase(phases[0],phases[1]));
+      voiceCoach.speak(voiceCoach.phrase(phases[0],phases[1]),false,voiceCoach.fileFor(phases[0]));
   } else {
     voiceCoach.stop();
     activeMs += Date.now() - resumedAt;
@@ -695,7 +698,7 @@ async function checkForUpdates(manual = false) {
   try {
     await updateRegistration.update();
     if (manual) $("update-status").textContent = updateRegistration.installing || pendingUpdate
-      ? "Downloading update…" : "Version 25 · Update check complete";
+      ? "Downloading update…" : "Version 26 · Update check complete";
     applyPendingUpdate();
   } catch {
     if (manual) $("update-status").textContent = "Offline · Try again when connected";
@@ -713,7 +716,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
     updateRegistration = reg;
     checkForUpdates();
-  }).catch(() => { $("update-status").textContent = "Version 25 · Offline mode unavailable"; });
+  }).catch(() => { $("update-status").textContent = "Version 26 · Offline mode unavailable"; });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") checkForUpdates();
   });

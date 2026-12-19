@@ -1,7 +1,8 @@
 // Offline-first: de app werkt ook zonder verbinding. Verhoog VERSION na een wijziging.
-const VERSION = "v25";
+const VERSION = "v26";
 const FILES = ["./", "index.html", "gym-example.json", "style.css", "sport.js", "app.js", "voice.js", "player.js", "trainer.js", "trainer.css", "coach.css", "sunrise.svg", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
+FILES.push(...['cues/cool.wav', 'cues/done.wav', 'cues/last.wav', 'cues/next.wav', 'cues/ready.wav', 'cues/rest.wav', 'cues/round.wav', 'cues/set.wav', 'cues/start.wav', 'cues/ten.wav', 'cues/test.wav']);
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(file => new Request(file, { cache: "reload" })))));
   self.skipWaiting();

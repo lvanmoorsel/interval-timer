@@ -13,7 +13,7 @@ assert.equal(coach.phrase(set,null,"classic"),"Press");
 assert.equal(coach.phrase(set,null,"minimal"),"Press.");
 assert.match(coach.phrase({...set,set:3}),/Laatste set/);
 const rest={type:"rest",dur:30,name:"Press",next:"Press"};
-coach.cue(rest,set);assert.equal(spoken.length,0);coach.settings.quiet=false;coach.cue(rest,set);
+coach.cue(rest,set);assert.equal(spoken.length,0);assert.equal(coach.fileFor(rest),"rest");assert.equal(coach.fileFor({...set,set:3}),"last");coach.settings.clips=false;coach.settings.quiet=false;coach.cue(rest,set);
 for (let t=10500;t>8000;t-=100)coach.reminder(rest,t);
 assert.deepEqual(spoken,["30 seconden rust.","Nog tien seconden."]);
 context.muted=true;coach.cue(set);assert.equal(spoken.length,2);
