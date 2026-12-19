@@ -38,7 +38,7 @@
   <button id="load" class="flat">Add</button>
   <p id="err" class="err"></p>
   <button id="check-update" class="flat">Check for updates</button>
-  <p id="update-status" role="status">Version 18</p>
+  <p id="update-status" role="status">Version 19</p>
 </main>
 
 <!-- Trainer: schema, week, doel, wijzigingen (trainer.js) -->
@@ -79,6 +79,7 @@
 <!-- Timer -->
 <main id="run" hidden>
   <header class="bar">
+    <button id="minimize" class="icon" aria-label="Kleine speler">⌄</button>
     <button id="back" class="icon" aria-label="Stop" data-icon="close"></button>
     <div id="title" class="bar-title"></div>
     <button data-audio class="icon" aria-label="Audio coach"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg></button>
@@ -136,11 +137,17 @@
   </div>
 </div>
 
+<aside id="mini" aria-label="Trainingstimer" hidden>
+  <button id="mini-open" aria-label="Grote timer"><span id="mini-time"></span><span id="mini-copy"><b id="mini-title"></b><span id="mini-next"></span></span></button>
+  <button id="mini-play"></button><button id="mini-next-btn"></button><button id="mini-close"></button>
+  <div id="mini-progress"></div>
+</aside>
 <nav id="tr-tabs" class="tr-tabbar" hidden></nav>
 <div id="tr-sheet" hidden></div>
 
 <script src="app.js"></script>
 <script src="voice.js"></script>
+<script src="player.js"></script>
 <script src="trainer.js"></script>
 </body>
 </html>

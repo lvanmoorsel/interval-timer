@@ -687,3 +687,5 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && (T.token || LOCAL) && !$("trainer").hidden) load();
 });
 })();
+
+player.restore();

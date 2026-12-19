@@ -44,3 +44,25 @@
 .audio-link span{color:var(--prepare)}
 #run .bar-title{min-width:0;overflow-wrap:anywhere;font-size:15px}
 #run .bar button.icon{flex:none;width:40px;height:40px}
+#mini{position:fixed;z-index:48;bottom:calc(var(--tabh) + 7px);left:50%;transform:translateX(-50%);width:min(580px,calc(100% - 16px));display:flex;align-items:center;padding:11px 6px 12px 12px;gap:3px;border:1px solid #494950;border-radius:20px;box-shadow:0 6px 22px #0008;background:#232429;color:white;overflow:hidden;--accent:var(--prepare)}
+#mini[data-phase=rest]{--accent:#75ddf8}#mini[data-phase=work]{--accent:#70e49b}
+#mini-open{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;color:inherit}
+#mini-time{font-size:21px;letter-spacing:-.7px;font-weight:720;font-variant-numeric:tabular-nums;color:var(--accent)}
+#mini-copy{min-width:0;flex:1}
+#mini-copy>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.55}
+#mini-title{font-size:14px}#mini-next{font-size:12px;color:#c0c2cb}
+#mini button:not(#mini-open){display:grid;place-items:center;min-width:39px;height:42px;font-size:21px;color:white}
+#mini #mini-play{background:var(--accent);border-radius:50%;color:#121313!important;width:42px}
+#mini .i{width:21px;height:21px}
+#mini #mini-close{color:#c6c6d0}
+#mini-progress{position:absolute;height:3px;bottom:0;left:0;width:100%;background:var(--accent);transform-origin:left}
+body.docked #trainer,body.docked #home{padding-bottom:calc(var(--tabh) + 110px)}
+body.docked .tr-bbar{display:none}
+body.docked #tr-view.with-bbar{padding-bottom:0}
+#run .bar{gap:3px}
+#run #minimize{font-size:22px}
+@media(max-width:360px){#mini-open{gap:5px}#mini-time{font-size:17px}#mini button:not(#mini-open){min-width:34px}#mini{padding-left:7px}}
+#mini-copy>*{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;line-height:1.28}
+#mini-next{margin-top:4px}
+#mini #mini-open{min-height:42px}
+body.docked #trainer,body.docked #home{padding-bottom:calc(var(--tabh) + 130px)}

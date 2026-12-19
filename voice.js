@@ -1,27 +1,28 @@
 // Device-local coaching. Only the current cue is spoken. No microphone or external TTS service.
 const voiceCoach = (() => {
   const synth = window.speechSynthesis;
-  const settings = {style:"personal", voice:"", volume:80, tones:55, rate:100, mix:true, ...store.get("coach-audio",{})};
+  const settings = {quiet:true, style:"personal", voice:"", volume:80, tones:55, rate:100, mix:true, ...store.get("coach-audio",{})};
   const sheet = document.createElement("dialog");
   sheet.id = "voice-sheet";
   sheet.lang = "nl";
   sheet.innerHTML = `<form method="dialog"><header><b>Audio coach</b><button aria-label="Sluiten">Klaar</button></header>
-    <p>Start je muziek en test daarna de stem. Je timer blijft beschikbaar.</p>
+    <label>Muziekmodus<input type="checkbox" id="vc-quiet"></label>
+    <p>Met muziekmodus aan blijven stem en piepjes stil. De timer toont alle wissels. Zet deze modus uit voor gesproken coaching.</p>
     <label>Coaching<select id="vc-style"><option value="minimal">Minimal · alleen wissels</option><option value="personal">Personal · sets en rust</option><option value="performance">Performance · extra focus</option><option value="classic">Classic · English</option><option value="off">Stem uit</option></select></label>
     <label>Stem<select id="vc-voice"></select></label>
     <label>Stemvolume <output></output><input type="range" min="0" max="100" id="vc-volume"></label>
     <label>Timerpiepjes <output></output><input type="range" min="0" max="100" id="vc-tones"></label>
     <label>Spreektempo <output></output><input type="range" min="75" max="125" step="5" id="vc-rate"></label>
-    <label>Muziek laten doorspelen<input type="checkbox" id="vc-mix"></label>
+    <label>Audiomix proberen<input type="checkbox" id="vc-mix"></label>
     <p id="vc-status" aria-live="polite"></p>
-    <button type="button" id="vc-test">Test met muziek</button>
+    <button type="button" id="vc-test">Stem testen</button>
     <p>Houd de app open. Gebruik het maantje om het scherm te dimmen. iOS bepaalt of andere audio blijft spelen.</p></form>`;
   document.body.append(sheet);
   const el=k=>document.getElementById("vc-"+k);
   let warned=false;
   function mix(){
     try{
-      if(!navigator.audioSession)return false;
+      if(settings.quiet || !navigator.audioSession)return false;
       navigator.audioSession.type=settings.mix?"ambient":"auto";
       return navigator.audioSession.type==="ambient";
     }catch{return false;}
@@ -36,13 +37,13 @@ const voiceCoach = (() => {
     el("voice").disabled=settings.style==="classic" || !list.length;
   }
   function paint(){
-    document.querySelectorAll("[data-audio-label]").forEach(n=>n.textContent=muted?"Gedempt":el("style").selectedOptions[0]?.textContent.split(" · ")[0]);
+    document.querySelectorAll("[data-audio-label]").forEach(n=>n.textContent=settings.quiet?"Muziekmodus":muted?"Gedempt":el("style").selectedOptions[0]?.textContent.split(" · ")[0]);
   }
   function stop(){
-    synth?.cancel();
+    if(synth?.speaking || synth?.pending)synth.cancel();
   }
   function speak(text,preview=false){
-    if(!text || muted || !synth || !settings.volume || settings.style==="off")return;
+    if(settings.quiet || !text || muted || !synth || !settings.volume || settings.style==="off")return;
     mix();
     stop();
     const u=new SpeechSynthesisUtterance(text);
@@ -95,13 +96,20 @@ const voiceCoach = (() => {
     refresh();
     for(const k in settings){
       const input=el(k);
-      if(k==="mix")input.checked=settings[k];
+      if(input.type==="checkbox")input.checked=settings[k];
       else if(k!=="voice")input.value=settings[k];
       const display=()=>{if(input.type==="range")input.parentNode.querySelector("output").value=input.value+"%";};
       display();
       input.oninput=()=>{
-        settings[k]=k==="mix"?input.checked:input.type==="range"?Number(input.value):input.value;
+        settings[k]=input.type==="checkbox"?input.checked:input.type==="range"?Number(input.value):input.value;
         store.set("coach-audio",settings); display();stop();
+        if(k==="quiet"){
+          cancelCountdown();
+          if(settings.quiet && ctx){ctx.close().catch(()=>{});ctx=null;}
+          else if(running){unlockAudio();scheduleCountdown();}
+          el("test").disabled=settings.quiet || running || muted;
+          el("status").textContent=settings.quiet?"Alleen visuele aanwijzingen.":"Spraak kan andere audio onderbreken.";
+        }
         if(k==="style")refresh();
         if(k==="mix")mix();
         if(k==="tones"){if(running && settings.tones)unlockAudio();scheduleCountdown();}
@@ -113,7 +121,8 @@ const voiceCoach = (() => {
       if(!ev.target.closest("[data-audio]"))return;
       refresh();
       el("status").textContent=muted?"De timer is gedempt. Zet het geluid eerst aan.":running?"De timer loopt door. Pauzeer voor de test.":!synth?"Spraak is niet beschikbaar op dit toestel.":"De test duurt enkele seconden en wordt niet gelogd.";
-      el("test").disabled=running || muted;
+      el("test").disabled=settings.quiet || running || muted;
+      if(settings.quiet)el("status").textContent="Alleen visuele aanwijzingen.";
       sheet.showModal();
     });
     sheet.onclose=()=>{if(!running)stop();};

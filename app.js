@@ -264,6 +264,7 @@ function showView(v) {
   if (v === "home") window.trainerMarkTimers?.();
   document.body.className = v === "run" ? document.body.className : "home";
   if (v !== "run") document.body.className = "home";
+  window.syncPlayerView?.();
 }
 
 document.addEventListener("click", e => {
@@ -421,20 +422,20 @@ function cancelCountdown() {
 }
 function scheduleCountdown() {
   cancelCountdown();
-  if (!running || muted || !voiceCoach.settings.tones || !ctx || phases[idx]?.manual) return;
+  if (!running || voiceCoach.settings.quiet || muted || !voiceCoach.settings.tones || !ctx || phases[idx]?.manual) return;
   for (const sec of [3, 2, 1]) {
     const delay = remaining / 1000 - sec;
     if (delay >= 0) countdownNodes.push(beep(880, 0.2, delay, 0.7));
   }
 }
 function unlockAudio() {
-  if (muted || !voiceCoach.settings.tones || !(window.AudioContext || window.webkitAudioContext)) return;
+  if (voiceCoach.settings.quiet || muted || !voiceCoach.settings.tones || !(window.AudioContext || window.webkitAudioContext)) return;
   voiceCoach.mix();
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
   if (ctx.state !== "running") ctx.resume().catch(() => {});
 }
 function beep(freq, dur, delay = 0, vol = 0.5) {
-  if (muted || !voiceCoach.settings.tones || !ctx) return;
+  if (voiceCoach.settings.quiet || muted || !voiceCoach.settings.tones || !ctx) return;
   vol *= voiceCoach.settings.tones/100;
   const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = "sine"; o.frequency.value = freq;
@@ -477,6 +478,7 @@ const CIRC = 2 * Math.PI * 86;
 })();
 
 function startWorkout(w) {
+  if(player.active() && idx<phases.length && !confirm("Huidige timer vervangen?"))return;
   voiceCoach.stop();
   setDimmed(false);
   cancelCountdown();
@@ -485,7 +487,7 @@ function startWorkout(w) {
   workout = w; phases = buildPhases(w); idx = 0;
   remaining = phases[0].dur * 1000; running = false; lastSec = null;
   delete w.fresh;
-  showView("run");
+  player.start();
   $("title").textContent = w.title;
   render();
 }
@@ -499,14 +501,15 @@ function enterPhase(i, announce = true) {
   else voiceCoach.reset();
   scheduleCountdown();
   render();
+  player.save();
 }
 
-function finish() {
+function finish(completedAt=Date.now()) {
   cancelCountdown();
-  if (running) activeMs += Date.now() - resumedAt;
+  if (running) activeMs += Math.max(0,completedAt - resumedAt);
   running = false; clearInterval(timerId); timerId = null; wake?.release?.();
   idx = phases.length;
-  document.body.className = "done";
+  if(player.full())document.body.className = "done";
   setDimmed(false);
   $("phase").textContent = "DONE"; $("time").textContent = "00:00";
   $("ring").style.strokeDashoffset = CIRC;
@@ -515,11 +518,12 @@ function finish() {
   $("toggle").innerHTML = icon("replay");
   $("complete-set").hidden = true;
   sound.done(); voiceCoach.speak(voiceCoach.phrase({type:"done"}));
-  const secs = workout.type === "gym" ? Math.round(activeMs / 1000) : totalSeconds(workout), now = Date.now();
+  const secs = workout.type === "gym" ? Math.round(activeMs / 1000) : totalSeconds(workout), now = completedAt;
   workout._activeSeconds = secs;
   workout.lastDone = now; saveLib();
   log.unshift({ title: workout.title, date: now, seconds: secs });
   log = log.slice(0, 60); store.set("history", log);
+  player.draw();player.save();
 }
 
 function tick() {
@@ -531,15 +535,18 @@ function tick() {
     let deadline = endAt, next = idx;
     while (deadline <= Date.now()) {
       next++;
-      if (next >= phases.length) return finish();
+      if (next >= phases.length) return finish(deadline);
       if (phases[next].manual) {
         enterPhase(next);
+        endAt=deadline;remaining=Date.now()-deadline;
+        paintTime();player.save();
         return;
       }
       deadline += phases[next].dur * 1000;
     }
     enterPhase(next, false);
     endAt = deadline;
+    player.save();
     rem = endAt - Date.now();
     remaining = rem;
     scheduleCountdown();
@@ -570,6 +577,7 @@ function toggle() {
   }
   $("toggle").innerHTML = icon(running ? "pause" : "play");
   paintDimmed();
+  player.draw();player.save();
 }
 function skip() { unlockAudio(); if (idx < phases.length) { enterPhase(idx + 1); if (running) endAt = Date.now() + remaining; } }
 function prev() {
@@ -582,6 +590,7 @@ function prev() {
 const LABEL = { prepare: "GET READY", work: "WORK", rest: "REST", cooldown: "COOLDOWN" };
 const dots = (n, at) => Array.from({ length: n }, (_, i) => (i < at ? "●" : "○")).join("");
 function paintTime() {
+  player.draw();
   $("time").textContent = mmss(remaining / 1000);
   paintDimmed();
   const current = phases[Math.min(idx, phases.length - 1)];
@@ -593,7 +602,7 @@ function paintTime() {
 }
 function render() {
   const p = phases[idx];
-  document.body.className = p.type;
+  if(player.full())document.body.className = p.type;
   document.body.classList.toggle("dimmed", !$("dim-screen").hidden);
   $("phase").textContent = p.manual ? "SET · OWN PACE" : LABEL[p.type];
   const ex = allExercises(workout)[p.ex];
@@ -646,8 +655,9 @@ $("toggle").onclick = toggle;
 $("skip").onclick = skip;
 $("prev").onclick = prev;
 const paintMute = () => { $("mute").innerHTML = icon(muted ? "mute" : "speaker"); };
-$("mute").onclick = () => { muted = !muted; paintMute(); scheduleCountdown(); if (muted) voiceCoach.stop(); else { unlockAudio(); scheduleCountdown(); } voiceCoach.paint(); };
+$("mute").onclick = () => { muted = !muted; paintMute(); scheduleCountdown(); if (muted) voiceCoach.stop(); else { unlockAudio(); scheduleCountdown(); } voiceCoach.paint(); player.save(); };
 $("back").onclick = () => {
+  player.close();
   cancelCountdown();
   running = false; clearInterval(timerId); timerId = null; wake?.release?.(); voiceCoach.stop();
   if (workout?.sessionId && window.trainerAfterWorkout) return window.trainerAfterWorkout(workout, idx >= phases.length);
@@ -675,7 +685,7 @@ window.addEventListener("hashchange", loadHash);
 // A new worker gets fresh assets, then reload only when no workout/editor is open.
 let pendingUpdate = false, reloadingForUpdate = false, updateRegistration = null;
 function applyPendingUpdate() {
-  if (!pendingUpdate || reloadingForUpdate || !$("run").hidden || !$("edit").hidden || !$("tr-sheet")?.hidden) return;
+  if (!pendingUpdate || player.active() || reloadingForUpdate || !$("run").hidden || !$("edit").hidden || !$("tr-sheet")?.hidden) return;
   reloadingForUpdate = true;
   location.reload();
 }
@@ -685,7 +695,7 @@ async function checkForUpdates(manual = false) {
   try {
     await updateRegistration.update();
     if (manual) $("update-status").textContent = updateRegistration.installing || pendingUpdate
-      ? "Downloading update…" : "Version 18 · Update check complete";
+      ? "Downloading update…" : "Version 19 · Update check complete";
     applyPendingUpdate();
   } catch {
     if (manual) $("update-status").textContent = "Offline · Try again when connected";
@@ -703,7 +713,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
     updateRegistration = reg;
     checkForUpdates();
-  }).catch(() => { $("update-status").textContent = "Version 18 · Offline mode unavailable"; });
+  }).catch(() => { $("update-status").textContent = "Version 19 · Offline mode unavailable"; });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") checkForUpdates();
   });
