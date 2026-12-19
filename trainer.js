@@ -617,8 +617,12 @@ function monthView(){
     if(Object.values(matches).some(x=>x.date===d&&!x.manual)&&!kinds.includes("estimate"))kinds.push("estimate");
     if((logDays.has(d)||Object.values(matches).some(x=>x.date===d&&x.manual))&&!kinds.includes("done"))kinds.unshift("done");
     if(metrics[d]?.sessions && !kinds.includes("done") && !kinds.includes("estimate"))kinds.push("edge");
-    const race=on(d).some(s=>s.code==="RACE");
-    return `<button data-day="${d}" aria-label="${d} ${kinds.map(k=>calStates[k][1]).join(", ")}" aria-pressed="${d===day}" class="${d===today?"now":""} ${race?"race-day":""}"><span>${D(d).getDate()}</span><div>${kinds.map(marks).join("")}</div></button>`;
+    const scheduled=on(d);
+    const entries=[...scheduled,...sessions.filter(s=>s.date!==d && actualDate(s)===d)];
+    const race=scheduled.some(s=>s.code==="RACE");
+    const names=entries.map(s=>sportIcons[sportType(s)][0]).join(", ");
+    const icons=entries.slice(0,2).map(sportIcon).join("");
+    return `<button data-day="${d}" aria-label="${esc([d,names,...kinds.map(k=>calStates[k][1])].filter(Boolean).join(", "))}" aria-pressed="${d===day}" class="${d===today?"now":""} ${race?"race-day":""}"><span class="date-line">${D(d).getDate()}${kinds.map(marks).join("")}</span><div class="date-sports">${icons}</div></button>`;
   }).join("");
   const goalDates=T.data.goals.goals.flatMap(g=>[...(g.benchmarks||[]),{date:g.date,what:g.title}]);
   function item(s){
@@ -929,7 +933,7 @@ function openSettings() {
       <button class="tr-btn gray" data-act="tr-refresh-close">${G.refresh} Refresh now</button>
       <a class="tr-btn gray" href="https://github.com/${REPO}" target="_blank" rel="noopener">Open data on GitHub</a>
       <button class="tr-btn danger" data-act="tr-disconnect">Disconnect this phone</button>
-      <div class="tr-foot tr-center">Trainer · version 24. The token only opens ${esc(REPO)} and never leaves this phone.</div>
+      <div class="tr-foot tr-center">Trainer · version 25. The token only opens ${esc(REPO)} and never leaves this phone.</div>
     </div></div>`;
   $("tr-sheet").hidden = false;
   document.body.classList.add("tr-noscroll");

@@ -1,5 +1,5 @@
 // Offline-first: de app werkt ook zonder verbinding. Verhoog VERSION na een wijziging.
-const VERSION = "v24";
+const VERSION = "v25";
 const FILES = ["./", "index.html", "gym-example.json", "style.css", "sport.js", "app.js", "voice.js", "player.js", "trainer.js", "trainer.css", "coach.css", "sunrise.svg", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {

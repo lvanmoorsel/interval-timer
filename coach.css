@@ -232,3 +232,15 @@ body.docked #trainer,body.docked #home{padding-bottom:calc(var(--tabh) + 130px)}
 .tr-lt:has(.sport-icon){justify-content:flex-start;align-items:center;gap:10px}
 .tr-pcard .sport-icon{float:right}
 @media(max-width:355px){.tr-row.wk{gap:6px;padding-inline:6px}.cal-entry .tr-chev{display:none}}
+/* Date and completion on the first line, sport below. */
+.cal-grid button{padding:3px 0;min-height:49px;gap:2px;grid-template-rows:18px 22px}
+.cal-grid .date-line,.cal-grid .date-sports{display:flex;align-items:center;justify-content:center;gap:1px;font-variant-numeric:tabular-nums}
+.cal-grid .date-line{font-size:14px}
+.cal-grid .cal-mark{font-size:13px;font-weight:700}
+.cal-grid .date-sports{height:22px;width:100%}
+.cal-grid .sport-icon{width:24px;height:22px;border-radius:7px}
+.cal-grid .sport-icon svg{width:19px;height:19px}
+.cal-grid .sport-icon:not(:only-child){width:46%;max-width:21px}
+.cal-grid .sport-icon:not(:only-child) svg{width:100%}
+.cal-grid button[aria-pressed=true] .sport-icon{background:#0001}
+@media(max-width:355px){.cal-grid .date-line{font-size:13px}.cal-grid .cal-mark{font-size:11px}}
