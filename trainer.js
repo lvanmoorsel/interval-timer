@@ -78,20 +78,24 @@ async function putFile(path, obj, message) {
 }
 
 async function load() {
+  if (T.loading) return;
+  const requestToken=T.token;
   if (!T.token && !LOCAL) { render(); return; }
   T.loading = true; T.error = ""; render();
   try {
     await flushQueue();
-    const [plan, goals, changes, sync, logList] = await Promise.all([
+    const [plan, goals, changes, sync, logList, metrics] = await Promise.all([
       getFile("plan.json"), getFile("goals.json"), getFile("changes.json"), getFile("sync-state.json"),
       LOCAL ? getFile("log/index.json") : getFile("log", false),
+      getFile("daily.json?ref=coach-metrics").catch(() => undefined),
     ]);
-    const today = isoToday();
     const cycles = {};
-    const wanted = plan.cycles.filter(c => c.end >= addDays(today, -21));
-    for (const c of wanted) cycles[c.id] = await getFile(c.file);
+    const wanted = plan.cycles;
+    const files = await Promise.all(wanted.map(c => getFile(c.file)));
+    wanted.forEach((c,i) => { if (files[i]) cycles[c.id] = files[i]; });
     const logs = (logList || []).map(f => (typeof f === "string" ? f : f.name)).filter(n => n.endsWith(".json") && n !== "index.json");
-    T.data = { plan, goals, changes, sync, cycles, logs, fetched: new Date().toISOString() };
+    if(requestToken!==T.token){T.loading=false;return;}
+    T.data = { plan, goals, changes, sync, cycles, logs, metrics: metrics || T.data?.metrics, stale: !metrics, fetched: new Date().toISOString() };
     store.set("tr-cache", T.data);
   } catch (e) { T.error = e.message; }
   T.loading = false; render();
@@ -144,7 +148,7 @@ const sessionKm = s => s.blocks.reduce((n, b) => n + kmOf(b), 0);
 const findSession = id => allSessions().find(s => s.id === id);
 
 // ---------- views ----------
-const tabsDef = [["summary", "Summary", G.sum], ["week", "Week", G.cal], ["goal", "Goal", G.flag], ["changes", "Changes", G.sync], ["timers", "Timers", G.timer]];
+const tabsDef = [["summary", "Coach", G.sum], ["week", "Week", G.cal], ["goal", "Goal", G.flag], ["progress", "Progress", G.sync], ["changes", "Changes", G.pencil], ["timers", "Timers", G.timer]];
 function paintTabs() {
   $("tr-tabs").innerHTML = tabsDef.map(([k, l, ic]) => `<button data-tab="${k}" class="${T.tab === k ? "on" : ""}">${ic}<span>${l}</span></button>`).join("");
 }
@@ -174,6 +178,100 @@ function setupView() {
   <button class="tr-btn gray" data-tab="timers">Just use the timer</button>`;
 }
 
+// The private feed contains daily totals only. Missing dates stay empty.
+const metric = (n,unit="") => Number.isFinite(n) ? n.toLocaleString("nl-NL",{maximumFractionDigits:2})+unit : "—";
+const dayKeys = () => Object.keys(T.data.metrics?.days || {}).filter(d=>d<=isoToday()).sort();
+function coachNote(g) {
+  return g?.coach_note ? `<div class="tc-note"><strong>${g.coach_mode==="recovery"?"Recovery mode":"Coach"}</strong><p>${esc(g.coach_note)}</p></div>` : "";
+}
+function headline(){
+  const d=dayKeys().at(-1), h=T.data.metrics?.days?.[d];
+  return d ? `<span>${dayMid(d)} · Readiness ${metric(h.recovery)} · HRV ${metric(h.hrv," ms")}</span>` : "View progress";
+}
+function roadmap(c,g){
+  const done=loggedIds();
+  const milestones=(g.milestones||[]).map(m=>`<div class="tr-row"><div class="tr-main"><div class="tr-t">${esc(m.label)}</div><div class="tr-s">${esc(m.target)}</div></div><b class="tr-tint">${esc(m.result || "◇")}</b></div>`).join("");
+  return `${coachNote(g)}<div class="tr-sh"><h2>Coach goals</h2><span class="tr-s">${esc(T.data.goals.updated)}</span></div>
+  <div class="tr-list">${milestones}<button class="tc-link" data-tab="changes">Coach changes & Outlook ${chev}</button></div>
+  <div class="tr-sh"><h2>Road to race day</h2></div>
+  ${c.blocks.map(b=>{
+    const sessions=c.sessions.filter(s=>s.block===b.id);
+    const weeks=[...new Set(sessions.map(s=>s.week))];
+    return `<details class="tc-panel"><summary>${esc(b.name)} <small>W${b.weeks.join("–")}</small></summary>
+    <p>${esc(b.focus)}</p>${weeks.map(w=>{
+      const list=sessions.filter(s=>s.week===w);
+      const days=[...new Set(list.map(s=>mondayOf(s.date)))];
+      return days.map(mon=>{
+        const part=list.filter(s=>mondayOf(s.date)===mon);
+        const count=part.filter(s=>stateOf(s,done)==="done").length;
+        return `<button class="tc-link" data-week="${diffDays(mondayOf(isoToday()),mon)/7}">Week ${w} · ${dayMid(part[0].date)} <span>${count}/${part.length}　›</span></button>`;
+      }).join("");
+    }).join("")}</details>`;
+  }).join("")}
+  ${g.to_verify?.length?`<details class="tc-panel"><summary>To verify</summary>${g.to_verify.map(x=>`<p>${esc(x)}</p>`).join("")}</details>`:""}`;
+}
+function line(label,value){return `<div class="tc-line"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;}
+function trainingLogs(day){
+  const files=(T.data.logs||[]).filter(n=>n.startsWith(day+"-") && /^[a-zA-Z0-9._-]+[.]json$/.test(n));
+  return files.map(n=>`<details class="tc-panel" data-record="${esc(n)}"><summary>Training log · ${esc(n.slice(11,-5))}</summary><div>Loading…</div></details>`).join("");
+}
+document.addEventListener("toggle",async e=>{
+  const panel=e.target, file=panel.dataset?.record;
+  if(!file || !panel.open)return;
+  const box=panel.querySelector("div");
+  try{
+    const log=T.queue.findLast(x=>x.path==="log/"+file)?.obj || await getFile("log/"+file);
+    if(!log)throw Error();
+    box.innerHTML=`<p>${log.source==="app-quick"?"Quick log · as planned":"Logged in training diary"}</p>`+
+      (log.exercises||[]).map(x=>`<p><b>${esc(x.name)}</b><br>${esc(x.planned)} → ${esc(x.done||"—")}</p>`).join("")+
+      (log.effort?line("Effort",log.effort+"/10"):"")+(log.minutes?line("Minutes",log.minutes):"")+
+      (log.run_pace?line("Pace",log.run_pace):"")+`<p>${esc(log.note)}</p>`;
+  }catch{box.textContent="Log unavailable. Reopen when connected.";}
+},true);
+function dayDetail(d){
+  const m=T.data.metrics, h=m?.days?.[d], after=m?.days?.[addDays(d,1)];
+  if(!h)return trainingLogs(d);
+  const pair=k=>metric(h[k])+" → "+metric(after?.[k]);
+  return `<details class="tc-panel"><summary>${dayMid(d)} · Strain ${metric(h.strain)}${d>=m.backup?" *":""}</summary>
+  ${allSessions().filter(s=>s.date===d).map(s=>`<button class="tc-link" data-session="${esc(s.id)}">${esc(s.title)} <span>${esc(stateOf(s))} ›</span></button>`).join("")}
+  ${trainingLogs(d)}
+  ${line("Edge sessions",h.sessions?h.sessions+" · "+h.minutes+" min":"—")}
+  ${line("Readiness → next morning",pair("recovery"))}${line("HRV → next morning",pair("hrv"))}
+  ${line("Resting HR",metric(h.rhr," bpm"))}${line("Sleep",metric(h.tst_sec==null?null:h.tst_sec/3600," h"))}
+  ${line("Balance",metric(h.tsb))}${line("42 d / 7 d",metric(h.ctl)+" / "+metric(h.atl))}
+  </details>`;
+}
+function progressView(){
+  const m=T.data.metrics, dates=dayKeys(), d=dates.at(-1), h=m?.days?.[d], weights=m?.weights||[], w=weights.at(-1);
+  const last=dates.filter(x=>Number.isFinite(m.days[x].tsb)).at(-1);
+  const top=`<div class="tr-date">Training Coach</div><div class="tr-lt"><h1>Progress</h1></div>${status()}`;
+  if(!m)return top+'<p class="tr-p">No private measurements available. Refresh to try again.</p>';
+  const chart=Array.from({length:7},(_,i)=>addDays(d||isoToday(),i-6)).map(x=>{
+    const n=m.days[x]?.strain;
+    return `<div>${metric(n)}<i style="height:${Number.isFinite(n)?Math.min(100,n*4.5):0}px"></i>${D(x).getDate()}</div>`;
+  }).join("");
+  return top+`${T.data.stale?'<p class="tr-errtxt">Offline · saved measurements</p>':""}
+  ${h?`<div class="tr-sh"><h2>Recovery</h2><span class="tr-s">${dayMid(d)}</span></div>
+  <div class="tr-stats"><div><b>${metric(h.recovery)}</b><span>Readiness</span></div><div><b>${metric(h.hrv)}</b><span>HRV · ms</span></div><div><b>${metric(h.rhr)}</b><span>Resting HR</span></div></div>
+  <div class="tc-panel"><strong>Daily strain</strong><div class="tc-chart">${chart}</div></div>
+  ${last?`<details class="tc-panel"><summary>Balance · ${dayMid(last)} <small>${metric(m.days[last].tsb)}</small></summary>
+  ${line("42 days",metric(m.days[last].ctl))}${line("7 days",metric(m.days[last].atl))}<p>Long-term minus recent load, based on TRIMP through the last complete day. This is not a clearance to train.</p></details>`:""}`:""}
+  <div class="tr-sh"><h2>Body progress</h2><span class="tr-s">Fitdays</span></div>
+  ${w?`<details class="tc-panel"><summary>${metric(w.weight_kg," kg")} <small>${dayMid(w.measured_at.slice(0,10))}</small></summary>
+  ${line("Body fat",metric(w.fat_pct,"%"))}${line("Lean mass",metric(w.lean_kg," kg"))}
+  ${line(w.time_source==="export"?"Exported":"Measured",w.measured_at.slice(0,16).replace("T"," "))}
+  ${weights.length>1?`<p>Recent measurements</p>${weights.slice(-8,-1).reverse().map(v=>line(v.measured_at.slice(0,10),metric(v.weight_kg," kg"))).join("")}`:""}</details>`:'<div class="tr-foot">Waiting for the first measurement.</div>'}
+  <div class="tr-sh"><h2>Day by day</h2></div><div class="tr-foot">* Provisional · full backup ${esc(m.backup)}. A dash means no data.</div>
+  <label class="tc-line">Choose date <input type="date" id="tc-date" value="${esc(d)}"></label><div id="tc-day">${dayDetail(d)}</div>
+  <details class="tc-panel"><summary>Previous 13 recorded days</summary>${dates.slice(-14,-1).reverse().map(dayDetail).join("")}</details>`;
+}
+document.addEventListener("change",e=>{
+  if(e.target.id!=="tc-date")return;
+  $("tc-day").innerHTML=dayDetail(e.target.value)||'<p class="tr-foot">No measurement on this date.</p>';
+  const panel=$("tc-day").querySelector("details");
+  if(panel)panel.open=true;
+});
+
 function summaryView() {
   const c = activeCycle(), g = goalOf(c), today = isoToday(), logged = loggedIds();
   const ses = allSessions();
@@ -196,8 +294,9 @@ function summaryView() {
   const tomorrow = upcoming.find(s => !hero || s.id !== hero.id);
   const heroDone = hero && stateOf(hero, logged) === "done";
   return `<div class="tr-date">${dayLong(today)}</div>
-  <div class="tr-lt"><h1>Summary</h1><button class="tr-avatar" data-act="tr-settings" aria-label="Settings">${G.gear}</button></div>
+  <div class="tr-lt"><h1>Training Coach</h1><button class="tr-avatar" data-act="tr-settings" aria-label="Settings">${G.gear}</button></div>
   ${status()}
+  <div class="tc-cover"><img src="sunrise.svg" alt=""><div>${coachNote(g)}<button class="tc-link" data-tab="progress">${headline()} ${chev}</button></div></div>
   <div class="tr-list tr-race" data-tab="goal"><div class="tr-num">${daysLeft}<small>DAYS</small></div>
     <div class="tr-grow"><div class="tr-t b">${esc(g.title)} · ${esc(g.division.split(",")[0])}</div><div class="tr-s">Week ${cw} of ${weeks} · ${esc(blockName(c, curBlock))}</div>
     <div class="tr-segbar">${Array.from({ length: weeks - minW + 1 }, (_, i) => `<i class="${i + minW < cw ? "d" : i + minW === cw ? "c" : ""}"></i>`).join("")}</div></div>${chev}</div>
@@ -206,7 +305,7 @@ function summaryView() {
     <h3>${esc(hero.title)}</h3>
     <div class="tr-meta">${hero.duration_min} min · ${esc(hero.time || "")} · ${esc(hero.location)}${hero.outlook?.event_id ? " · in Outlook" : ""}</div>
     <div class="tr-exs">${hero.blocks.slice(0, 6).map(b => `<span>${esc(b.kind === "circuit" ? b.name : b.name)}</span><span>${esc(shortSpec(b))}</span>`).join("")}</div>
-    <div class="tr-acts">${heroDone ? `<button class="tr-btn green" data-session="${hero.id}">${G.check} Done</button>` : `<button class="tr-btn fill" data-start="${hero.id}">${G.play} Start</button>`}<button class="tr-btn gray" data-session="${hero.id}">Details</button></div>
+    <div class="tr-acts">${g.coach_mode==="recovery" ? "" : heroDone ? `<button class="tr-btn green" data-session="${hero.id}">${G.check} Done</button>` : `<button class="tr-btn fill" data-start="${hero.id}">${G.play} Start</button>`}<button class="tr-btn gray" data-session="${hero.id}">Details</button></div>
   </div>` : `<div class="tr-list tr-pad tr-s">No sessions planned.</div>`}
   ${attention.length ? `<div class="tr-sh"><h2>Needs attention</h2></div><div class="tr-list">${attention.map(s => `<div class="tr-row ic" data-log="${s.id}"><div class="tr-sq o">${G.pencil}</div><div class="tr-main"><div class="tr-t">Log ${fmt(s.date, { weekday: "long" })}</div><div class="tr-s">${esc(s.code)} · ${esc(s.title)}</div></div><button class="tr-quick" data-quick="${s.id}" aria-label="Done as planned">${G.check} Done</button></div>`).join("")}</div><div class="tr-foot">Done taps it off as planned. Tap the row to log what was different.</div>` : ""}
   <div class="tr-sh"><h2>This week</h2><a data-tab="week">Show All</a></div>
@@ -254,7 +353,9 @@ function weekView() {
   <div class="tr-lt"><h1>${title}</h1><span class="tr-tint">${fmt(mon, { day: "numeric", month: "short" })} – ${fmt(sun, { day: "numeric", month: "short" })}</span></div>
   <div class="tr-segc">${seg.map(([o, l]) => `<button data-week="${o}" class="${T.weekOffset === o ? "on" : ""}">${l}</button>`).join("")}<button data-week="${T.weekOffset - 1}" aria-label="Previous week">‹</button><button data-week="${T.weekOffset + 1}" aria-label="Next week">›</button></div>
   <div class="tr-stats"><div><b>${done}/${core.length}</b><span>Sessions</span></div><div><b>${km ? km.toFixed(km % 1 ? 1 : 0) : 0} km</b><span>Running</span></div><div><b>${tolog}</b><span>To log</span></div></div>
-  <div class="tr-sh"><h2>Sessions</h2></div>
+  <div class="tr-sh"><h2>Sessions</h2><a data-tab="goal">Full programme</a></div>
+  ${w?`<details class="tc-panel"><summary>Week focus · ${esc(blockName(c,w.block))}</summary><p>${esc(c.blocks.find(b=>b.id===w.block)?.focus)}</p></details>`:""}
+
   <div class="tr-list">${ses.length ? ses.map(s => {
     const st = stateOf(s, logged);
     const sub = st === "skipped" ? `<div class="tr-s red">Skipped${s.outlook?.deleted_seen ? " · removed from Outlook" : ""}</div>`
@@ -280,11 +381,13 @@ function goalView() {
   }).join("");
   return `<div class="tr-date">${dayMid(g.date)} · ${esc(g.location)}</div>
   <div class="tr-lt"><h1>${esc(g.title)}</h1></div>
+  <img class="tc-finish" src="finish.svg" alt="">
   <div class="tr-list"><div class="tr-ring-card"><div class="tr-ring"><svg width="110" height="110"><circle cx="55" cy="55" r="48" stroke="#3a3a3c" stroke-width="11" fill="none"/><circle cx="55" cy="55" r="48" stroke="var(--prepare)" stroke-width="11" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg><div class="tr-ring-c"><b>${Math.max(0, left)}</b><small>DAYS</small></div></div>
     <div><div class="tr-t b">${esc(g.division)}</div><div class="tr-s">${esc(g.aim)}</div></div></div>
     <div class="tr-blocks">${weeks.map(w => { let k = w < cw ? "d" : w === cw ? "c" : ""; if (c.deload_weeks?.includes(w)) k += " dl"; if (w === last) k = "race"; return `<i class="${k}" title="Week ${w}"></i>`; }).join("")}</div>
     <div class="tr-blabels">${c.blocks.filter(b => b.weeks[0] > 0 || c.blocks.length < 5).map(b => `<span>${esc(b.name)}</span>`).join("")}</div>
   </div>
+  ${roadmap(c,g)}
   ${bench ? `<div class="tr-sh"><h2>Benchmarks</h2></div><div class="tr-list">${bench}</div>` : ""}
   ${g.strength_targets?.length ? `<div class="tr-sh"><h2>Strength</h2><a>Targets</a></div><div class="tr-list">${g.strength_targets.map(t => `<div class="tr-row"><div class="tr-main"><div class="tr-t">${esc(t.lift)}</div><div class="tr-s">${esc(t.from)} → <b class="tr-white">${esc(t.to)}</b></div></div></div>`).join("")}</div>` : ""}
   ${g.constraints?.length ? `<div class="tr-foot">${g.constraints.map(esc).join("<br>")}</div>` : ""}
@@ -342,9 +445,11 @@ function sessionView() {
     <div class="tr-row ic"><div class="tr-sq b">${G.cal}</div><div class="tr-main"><div class="tr-t">${dayMid(s.date)}${s.time ? ", " + esc(s.time) : ""}</div><div class="tr-s">${s.optional ? "Bonus, not in Outlook" : s.outlook?.event_id ? "In Scholt-Outlook" : "Not in Outlook yet"}</div></div>${st === "done" ? '<span class="tr-cap g">Done</span>' : st === "skipped" ? '<span class="tr-cap r">Skipped</span>' : s.outlook?.event_id ? '<span class="tr-cap g">Synced</span>' : ""}</div>
     ${s.notes ? `<div class="tr-row ic"><div class="tr-sq y">${G.bubble}</div><div class="tr-main"><div class="tr-t">Coach note</div><div class="tr-s">${esc(s.notes)}</div></div></div>` : ""}
   </div>
+  ${coachNote(goalOf(c))}
+  ${dayDetail(s.date)}
   <div class="tr-sh"><h2>Blocks</h2><a>${s.blocks.length}</a></div>
   <div class="tr-list">${blockRows(s.blocks)}</div>
-  <div class="tr-bbar"><button class="tr-btn fill" data-start="${s.id}">${G.play} Start Timer</button><button class="tr-sub-btn" data-log="${s.id}">${st === "done" ? "Log again" : "Done without timer · log it"}</button></div>`;
+  <div class="tr-bbar"><button class="tr-btn fill" data-start="${s.id}">${G.play} Start session</button><button class="tr-sub-btn" data-log="${s.id}">${st === "done" ? "Log again" : "Done without timer · log it"}</button></div>`;
 }
 
 function render() {
@@ -356,7 +461,18 @@ function render() {
   if (!T.token && !LOCAL) { v.innerHTML = setupView(); return; }
   if (!T.data) { v.innerHTML = `<div class="tr-lt"><h1>Trainer</h1></div>${status()}<p class="tr-p">${T.loading ? "Loading your schedule…" : "No data yet."}</p>`; return; }
   try {
-    v.innerHTML = T.session ? sessionView() : T.tab === "summary" ? summaryView() : T.tab === "week" ? weekView() : T.tab === "goal" ? goalView() : changesView();
+    const opened=[...v.querySelectorAll("details")].map((x,i)=>x.open?i:-1);
+    const same=v.dataset.screen===(T.session||T.tab);
+    const selectedDate=same && $("tc-date")?.value;
+    v.dataset.screen=T.session||T.tab;
+    v.innerHTML = T.session ? sessionView() : T.tab === "summary" ? summaryView() : T.tab === "week" ? weekView() : T.tab === "goal" ? goalView() : T.tab === "progress" ? progressView() : changesView();
+    if(same){
+      if(selectedDate && $("tc-date")){
+        $("tc-date").value=selectedDate;
+        $("tc-day").innerHTML=dayDetail(selectedDate)||'<p class="tr-foot">No measurement on this date.</p>';
+      }
+      v.querySelectorAll("details").forEach((el,i)=>{if(opened.includes(i))el.open=true});
+    }
   } catch (e) { v.innerHTML = `<p class="tr-p tr-errtxt">Could not show this screen: ${esc(e.message)}</p>`; console.error(e); }
   v.classList.toggle("with-bbar", !!T.session);
 }
@@ -370,9 +486,20 @@ function setTab(tab) {
 window.trainerMarkTimers = () => { T.tab = "timers"; T.session = null; paintTabs(); renderPlanTimers(); };
 window.trainerShow = () => setTab(T.tab === "timers" ? "summary" : T.tab);
 
-function startSession(id) {
+function startSession(id, reviewed=false) {
   const s = findSession(id);
   if (!s) return;
+  if (!reviewed && goalOf(activeCycle())?.coach_mode==="recovery") {
+    const sheet=$("tr-sheet");
+    sheet.innerHTML=`<div class="tc-dialog" role="dialog" aria-modal="true" aria-label="Recovery mode">
+      <h2>Recovery mode</h2><p>${esc(goalOf(activeCycle()).coach_note)}</p>
+      <button class="tr-btn fill" data-act="tr-close">Back to plan</button>
+      <button class="tr-btn gray" data-act="tr-open-timer" data-id="${esc(s.id)}">Preview timer</button></div>`;
+    sheet.hidden=false;
+    document.body.classList.add("tr-noscroll");
+    sheet.querySelector("button").focus();
+    return;
+  }
   const w = normalize(s.timer);
   w.id = "plan-" + s.id; w.sessionId = s.id; w.title = `${s.code} · ${s.title}`;
   if (w.prepare > 15) w.prepare = 15;
@@ -519,9 +646,11 @@ document.addEventListener("click", e => {
   if (t.dataset.tab) return setTab(t.dataset.tab);
   if (t.dataset.start) { e.stopPropagation(); return startSession(t.dataset.start); }
   if (t.dataset.log) { e.stopPropagation(); return openLog(t.dataset.log); }
+  if (t.dataset.week !== undefined && T.tab !== "week") { T.weekOffset=Number(t.dataset.week); return setTab("week"); }
   if (t.dataset.week !== undefined) { T.weekOffset = Number(t.dataset.week); return render(); }
   if (t.dataset.session) { T.session = t.dataset.session; render(); window.scrollTo(0, 0); return; }
   const act = t.dataset.act;
+  if (act === "tr-open-timer") {closeSheet();return startSession(t.dataset.id,true);}
   if (act === "tr-back") { T.session = null; render(); }
   if (act === "tr-refresh") load();
   if (act === "tr-close") closeSheet();
@@ -540,6 +669,9 @@ document.addEventListener("click", e => {
 });
 $("tr-sheet").addEventListener("click", e => { if (e.target.id === "tr-sheet") closeSheet(); });
 
+setInterval(() => {
+  if (T.token && !LOCAL && !document.hidden && !$("trainer").hidden && $("tr-sheet").hidden && !T.session && !document.querySelector("#tr-view details[open]") && !document.activeElement.matches("input,textarea")) load();
+}, 15 * 60 * 1000);
 // ---------- start ----------
 paintTabs();
 if (T.token || LOCAL) { setTab(LOCAL && QS.get("tab") || "summary"); load().then(() => {

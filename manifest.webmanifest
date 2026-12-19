@@ -1,6 +1,6 @@
 {
-  "name": "Trainer",
-  "short_name": "Trainer",
+  "name": "Training Coach",
+  "short_name": "Training Coach",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

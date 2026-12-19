@@ -1,0 +1,28 @@
+.tr-tabbar button{width:16.66%;min-width:0}
+.tr-lt h1{font-size:clamp(26px,7.8vw,34px);line-height:1.12;letter-spacing:-.03em}
+.tc-cover,.tc-panel,.tc-note,.tc-finish{display:block;background:var(--grp);border-radius:16px;margin-top:12px;overflow:hidden}
+.tc-cover img,.tc-finish{display:block;width:100%;height:106px;object-fit:cover}
+.tc-note,.tc-panel{padding:16px}
+.tc-cover .tc-note{margin:0}
+.tc-note strong,.tc-panel small,.tc-link span{color:var(--tint)}
+.tc-note p,.tc-panel p{margin:6px 0 0;font-size:15px;line-height:1.4;color:#c4c4ca}
+.tc-link,.tc-line{display:flex;width:100%;align-items:center;text-align:left;justify-content:space-between;font-size:14px;gap:8px;padding:13px 0;border-top:1px solid var(--sep);margin-top:8px}
+.tc-cover .tc-link,.tr-list>.tc-link{padding:15px;margin-top:0;color:var(--tint)}
+.tc-link span,.tc-line b{flex-shrink:0}.tc-cover .tc-link span{flex-shrink:1}
+.tc-panel summary{cursor:pointer;list-style:none;font-weight:600;font-size:16px}
+.tc-panel summary::-webkit-details-marker{display:none}
+.tc-panel summary:after{float:right;content:'+';color:var(--tint)}
+.tc-panel[open]>summary:after{content:'−'}
+.tc-panel small{margin-left:6px}
+.tc-chart{display:flex;align-items:end;justify-content:space-between;height:148px;text-align:center;color:#ccc;font-size:12px;font-variant-numeric:tabular-nums}
+.tc-chart i{display:block;margin:6px auto;width:20px;border-radius:5px;background:var(--ios-teal)}
+.tc-chart div:last-child i{background:var(--tint)}
+#tc-date{color-scheme:dark;font:inherit;color:var(--tint);background:var(--grp);border:none;border-radius:6px;padding:8px}
+@media(prefers-reduced-motion:no-preference){.tc-panel[open]>:not(summary){animation:tc-show .16s ease-out}@keyframes tc-show{from{opacity:.3;transform:translateY(3px)}}}
+
+.tc-dialog{width:min(100%,480px);margin:auto auto 0;background:var(--grp);border-radius:24px 24px 0 0;padding:24px 20px calc(30px + env(safe-area-inset-bottom))}
+.tc-dialog p{color:#ccc;line-height:1.45;margin:12px 0}
+.tc-dialog button{width:100%;margin-top:10px}
+.tr-tabbar button{font-size:clamp(9px,2.6vw,11px)}
+.tr-blabels{flex-wrap:wrap}
+.tr-status{color:var(--l2)}
