@@ -101,3 +101,59 @@ body.docked #trainer,body.docked #home{padding-bottom:calc(var(--tabh) + 130px)}
 .cal-volume i,.cal-volume em{display:block;height:9px;border-radius:8px;background:#39393d}
 .cal-volume em{background:var(--tint)}.cal-volume .light em{background:var(--ios-teal)}
 .cal-volume .light span{color:var(--ios-teal)}.cal-volume p{font-size:12px}
+/* Compact phone hierarchy. Keep form controls and tap targets usable. */
+#trainer{font-size:15px;padding-inline:14px}
+.tr-lt h1,.tr-h1s{font-size:23px!important;line-height:1.16!important;letter-spacing:-.03em}
+.tr-sh{margin:17px 3px 6px;gap:6px;align-items:center}
+.tr-sh h2{font-size:17px;line-height:1.18}
+.tr-sh a,.tr-sh button.tr-tint,.tr-tint{font-size:14px}
+.tr-sh a,.tr-sh button.tr-tint{display:flex;align-items:center;min-height:40px;margin-bottom:0}
+.tr-date{font-size:11px;line-height:1.35;letter-spacing:.045em}
+.tr-t,.tr-v,.tc-panel summary,.cal-item b{font-size:14px}
+.tr-s,.tr-meta,.tr-foot,.tc-panel p,.tc-note p,.tc-line,.tc-link,.tr-sub{font-size:13px;line-height:1.42}
+.tr-main{padding:9px 0}
+.tr-row{padding:0 12px;gap:9px}
+.tc-panel,.tc-note{padding:13px;margin-top:8px;border-radius:13px}
+.tr-stats b,.tr-num{font-size:23px}
+.tr-stats{padding:10px 0}
+.tr-stats span{font-size:11px}
+.tr-btn{font-size:15px;min-height:44px}
+.tr-segc button{height:36px}
+.cal-heading h1{font-size:22px}
+.cal-heading{margin:4px 0}
+.tc-finish{height:80px}
+.brief-header,.brief-top,.brief-label,.brief-action{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.brief-header{margin:5px 0 11px}
+.brief-header h1{font-size:21px;letter-spacing:-.75px;line-height:1.3}
+.brief-header .tr-date{margin:0;color:#a6a6af;font-size:10px}
+.brief-header .tr-avatar{width:40px;height:40px;margin:0}
+.brief-audio{font-size:11px;color:#d4d4de;margin-left:auto;min-height:42px}
+.brief-audio span{display:block;background:var(--grp);padding:8px;border-radius:20px}
+.brief{background:linear-gradient(110deg,#252723 18%,#252723e8 53%,#28292588),url(sunrise.svg) center right/cover;border:1px solid #414136;border-radius:19px;padding:0 14px 12px;margin:0}
+.brief-top small{color:var(--tint);font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:650}
+.brief-top button{font-size:12px;color:#fff;min-height:42px;text-shadow:0 1px 5px #111}
+.brief h2{font-size:24px;line-height:1.12;letter-spacing:-.75px;text-transform:none;color:white;margin:2px 0 6px}
+.brief p{color:#e6e6e4;font-size:13px;line-height:1.42;margin:0 0 13px;max-width:95%}
+.brief-action{font-size:15px;font-weight:650;width:100%;text-align:left;background:var(--tint);color:#171708;padding:11px 13px;border-radius:12px}
+.brief-action small{display:block;font-weight:500;opacity:.78;font-size:12px;margin-top:3px}
+.brief-label{font-size:15px;margin:17px 2px 8px;font-weight:600}
+.brief-label span{font-size:11px;font-weight:400;color:#b1b1b8}
+.signals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.signals button{min-width:0;background:#1c1d20;border:1px solid transparent;text-align:left;border-radius:13px;padding:11px 9px;display:grid;align-content:start;gap:4px}
+.signals button[aria-expanded=true]{border-color:var(--tint);background:#262621}
+.signals small{font-weight:600;font-size:12px;color:#75ddf8}
+.signals button:nth-child(2) small{color:#75e4bd}
+.signals button:last-child small{color:var(--tint)}
+.signals strong{font-size:clamp(17px,5.25vw,22px);letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.signals em,.signals span{font-size:11px;font-weight:400;font-style:normal;color:#bfc0c6;letter-spacing:0}
+.why{background:#1b1c20;border-radius:14px;margin-top:7px;padding:12px 14px 5px}
+.why p{font-size:14px;line-height:1.4;margin:0 0 7px}
+.why button{color:var(--tint);width:100%;text-align:left;min-height:44px;font-size:14px}
+.why .tc-line{padding:7px 0;margin-top:0}
+.brief-chart{display:flex;gap:6px;align-items:end;height:42px;margin-bottom:8px}
+.brief-chart i{flex:1;background:#75ddf8;border-radius:5px 5px 1px 1px}
+.coach-query summary{color:var(--tint)}
+.coach-query small{color:var(--l2);display:block;font-size:11px;margin-top:8px}
+#tr-view[data-screen=summary] .tr-sh{margin-top:7px}
+#tr-view[data-screen=summary] .tr-strip{padding:9px}
+@media(max-width:355px){#trainer{padding-inline:10px}.brief-header h1{font-size:18px}.brief-top button{font-size:11px}.signals button{padding:9px 6px}.signals span,.signals em{font-size:10px}.brief-header .tr-avatar{width:36px}.brief-top small{font-size:10px}}
