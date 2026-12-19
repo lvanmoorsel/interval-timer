@@ -188,3 +188,37 @@ body.docked #trainer,body.docked #home{padding-bottom:calc(var(--tabh) + 130px)}
 #session-layer .tr-nav{margin-top:0;padding:5px 0}
 #session-layer .tr-back{min-height:40px}
 .month-goals .goal-meter progress::-webkit-progress-value{background:var(--tint)}
+/* Three destinations, one primary action per session. */
+.tr-tabbar button{width:33.333%;font-size:12px;min-height:44px;justify-content:center;gap:4px}
+.tr-tabbar svg{width:22px;height:22px}
+.solo-timer{display:flex;align-items:center;font-size:14px;gap:6px;margin-left:auto;padding:0 12px;min-height:42px;border-radius:22px;background:#232429}
+.solo-timer svg{fill:var(--tint);width:18px;height:18px}
+.brief-header h1{font-size:26px}
+.brief-header{margin-bottom:16px}
+.brief{background:linear-gradient(125deg,#2c2d24,#1d1e20 80%);padding:4px 16px 16px}
+.brief h2{margin:4px 0 7px;font-size:23px}
+.brief p{line-height:1.45;color:#c9cacf}
+.brief-action{min-height:54px}
+.signals{margin-top:12px}
+#tr-view[data-screen=summary] .tr-sh{margin-top:16px}
+#tr-view[data-screen=summary] details{margin-top:10px}
+.focus-line{background:linear-gradient(110deg,#262720,#1c1c1e);border:1px solid #393934}
+.focus-line summary,.journey summary{line-height:1.5;position:relative;padding-right:20px}
+.focus-line summary:after,.journey summary:after{position:absolute;right:0;top:0}
+.focus-line span{color:var(--tint)}
+.focus-line small{display:block;color:#b1b1b4;margin-top:8px}
+.journey progress{display:block;appearance:none;width:100%;margin-top:12px;height:6px;border-radius:6px;overflow:hidden}
+.journey progress::-webkit-progress-bar{background:#38383f}
+.journey progress::-webkit-progress-value{background:var(--tint)}
+.journey .tr-lt h1{font-size:20px!important}
+.journey .tr-sh h2{font-size:15px}
+.journey .tr-ring-card{flex-wrap:wrap}
+.journey .tr-ring-card>div:last-child{flex:1;min-width:120px}
+.journey .tr-row{padding-inline:7px;gap:6px}
+.journey .tc-link{flex-wrap:wrap;gap:3px}
+#session-layer .tr-bbar{position:static}
+.tr-sh+.tr-list{margin-top:4px}
+.tr-lt .tr-tint{font-size:13px;margin:0}
+.tr-lt h1{overflow-wrap:anywhere}
+.tr-stats div{padding:9px}
+.tr-stats span{font-size:12px}

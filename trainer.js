@@ -212,9 +212,10 @@ const sessionKm = s => s.blocks.reduce((n, b) => n + kmOf(b), 0);
 const findSession = id => allSessions().find(s => s.id === id);
 
 // ---------- views ----------
-const tabsDef = [["summary", "Coach", G.sum], ["week", "Plan", G.cal], ["goal", "Doel", G.flag], ["progress", "Inzicht", G.sync], ["changes", "Updates", G.pencil], ["timers", "Timers", G.timer]];
-function paintTabs() {
-  $("tr-tabs").innerHTML = tabsDef.map(([k, l, ic]) => `<button data-tab="${k}" class="${T.tab === k ? "on" : ""}">${ic}<span>${l}</span></button>`).join("");
+const tabsDef = [["summary","Vandaag",G.sum],["week","Plan",G.cal],["progress","Inzicht",G.sync]];
+function paintTabs(){
+  const current=({timers:"summary",changes:"progress",goal:"week"})[T.tab]||T.tab;
+  $("tr-tabs").innerHTML=tabsDef.map(([k,l,ic])=>`<button data-tab="${k}" class="${current===k?"on":""}" ${current===k?'aria-current="page"':""}>${ic}<span>${l}</span></button>`).join("");
 }
 
 function stateIcon(st) {
@@ -287,11 +288,11 @@ function coachBrief(today,hero,g){
     <button data-tab="goal">${esc(g.title)} · ${Math.max(0,diffDays(today,g.date))} d ›</button></div>
     <h2>${recovery?"Herstel voorop":hero?esc(hero.title):"Geen sessie gepland"}</h2>
     <p>${recovery?esc(g.coach_note||note):hero?briefDate(hero.date)+" · "+esc(hero.location||"")+(hero.duration_min?" · "+hero.duration_min+" min":""):esc(note)}</p>
-    ${g.id==="ridderSterk-2027"?'<img class="race-art" src="finish.svg" alt="RidderSterk">':""}
-  ${hero?`<button class="brief-action" data-session="${esc(hero.id)}"><span>${recovery?esc(hero.title):"Bekijk de sessie"}<small>${dateIsToday?"Vandaag":briefDate(hero.date)} · ${esc(hero.code)}${hero.duration_min?" · "+hero.duration_min+" min":""}${hero.outlook?.event_id?" · Outlook":""}</small></span>›</button>`:""}
+
+  ${hero?`<button class="brief-action" data-session="${esc(hero.id)}"><span>${recovery?(stateOf(hero,logs)==="done"?"Bekijk trainingslog":esc(hero.title)):"Bekijk de sessie"}<small>${dateIsToday?"Vandaag":briefDate(hero.date)} · ${esc(hero.code)}${hero.duration_min?" · "+hero.duration_min+" min":""}${hero.outlook?.event_id?" · Outlook":""}</small></span>›</button>`:""}
     ${!recovery && hero && stateOf(hero,logs)!=="done"?`<button class="tr-btn fill" data-start="${esc(hero.id)}">${G.play} Start sessie</button>`:""}
   </div>
-  <div class="brief-label">Jouw signalen <span>${T.data.stale?"Opgeslagen gegevens":"Tik voor uitleg"}</span></div>
+  ${T.data.stale?'<div class="tr-foot">Opgeslagen gegevens</div>':""}
   <div class="signals">
     ${card("edge","Edge",metric(h?.recovery), "Herstel · "+briefDate(day))}
     ${card("fit","Fitdays",metric(w?.weight_kg)+(w?"<em> kg</em>":""),briefDate(wd))}
@@ -385,7 +386,7 @@ function dayDetail(d,includeLogs=true){
 function progressView(){
   const m=T.data.metrics, dates=dayKeys(), d=dates.at(-1), h=m?.days?.[d], weights=m?.weights||[], w=weights.at(-1);
   const last=dates.filter(x=>Number.isFinite(m.days[x].tsb)).at(-1);
-  const top=`<div class="tr-date">Training Coach</div><div class="tr-lt"><h1>Voortgang</h1></div>${status()}`;
+  const top=`<div class="tr-lt"><h1>Inzicht</h1><button class="tr-tint" data-tab="changes">Updates & Outlook ›</button></div>${status()}`;
   if(!m)return top+'<p class="tr-p">No private measurements available. Refresh to try again.</p>';
   const chart=Array.from({length:7},(_,i)=>addDays(d||isoToday(),i-6)).map(x=>{
     const n=m.days[x]?.strain;
@@ -394,7 +395,7 @@ function progressView(){
   return top+`${T.data.stale?'<p class="tr-errtxt">Offline · saved measurements</p>':""}
   ${h?`<div class="tr-sh"><h2>Edge · herstel</h2><span class="tr-s">${dayMid(d)}</span></div>
   <div class="tr-stats"><div><b>${metric(h.recovery)}</b><span>Readiness</span></div><div><b>${metric(h.hrv)}</b><span>HRV · ms</span></div><div><b>${metric(h.rhr)}</b><span>Rustpols</span></div></div>
-  <div class="tc-panel"><strong>Dagbelasting</strong><div class="tc-chart">${chart}</div></div>
+  <details class="tc-panel"><summary>Dagbelasting · ${metric(h.strain)}${d>=m.backup?" *":""}</summary><div class="tc-chart">${chart}</div><p>Laatste zeven dagen · * voorlopig</p></details>
   ${last?`<details class="tc-panel"><summary>Balans · ${dayMid(last)} <small>${metric(m.days[last].tsb)}</small></summary>
   ${line("42 days",metric(m.days[last].ctl))}${line("7 days",metric(m.days[last].atl))}<p>Long-term minus recent load, based on TRIMP through the last complete day. This is not a clearance to train.</p></details>`:""}`:""}
   <div class="tr-sh" id="body-metrics"><h2>Fitdays · lichaam</h2><span class="tr-s">Fitdays</span></div>
@@ -402,9 +403,9 @@ function progressView(){
   ${line("Vetpercentage",metric(w.fat_pct,"%"))}${line("Vetvrije massa",metric(w.lean_kg," kg"))}
   ${line(w.time_source==="export"?"Exporttijd":"Gemeten",w.measured_at.slice(0,16).replace("T"," "))}
   ${weights.length>1?`<p>Recent measurements</p>${weights.slice(-8,-1).reverse().map(v=>line(v.measured_at.slice(0,10),metric(v.weight_kg," kg"))).join("")}`:""}</details>`:'<div class="tr-foot">Waiting for the first measurement.</div>'}
-  <div class="tr-sh"><h2>Per trainingsdag</h2></div><div class="tr-foot">* Voorlopig · volledige back-up ${esc(m.backup)}. Een streepje betekent dat data ontbreken.</div>
+  <details class="tc-panel"><summary>Per trainingsdag</summary><div class="tr-foot">* Voorlopig · volledige back-up ${esc(m.backup)}. Een streepje betekent dat data ontbreken.</div>
   <label class="tc-line">Kies datum <input type="date" id="tc-date" value="${esc(d)}"></label><div id="tc-day">${dayDetail(d)}</div>
-  <details class="tc-panel"><summary>Vorige 13 meetdagen</summary>${dates.slice(-14,-1).reverse().map(dayDetail).join("")}</details>`;
+  <details class="tc-panel"><summary>Vorige 13 meetdagen</summary>${dates.slice(-14,-1).reverse().map(d=>dayDetail(d)).join("")}</details></details>`;
 }
 document.addEventListener("change",e=>{
   if(e.target.id!=="tc-date")return;
@@ -420,37 +421,28 @@ function summaryView() {
   const todays = ses.filter(s => s.date === today && s.status !== "skipped");
   const upcoming = ses.filter(s => s.date > today && s.status !== "skipped" && !s.optional);
   const hero = todays.find(s => !s.optional && stateOf(s, logged) !== "done") || todays[0] || upcoming[0];
-  const weeks = Math.max(...c.sessions.map(s => s.week)), cw = currentWeek(c), minW = Math.min(...c.sessions.map(s => s.week));
-  const daysLeft = diffDays(today, g.date);
-  const curBlock = (c.sessions.find(s => s.week === cw) || c.sessions[0]).block;
   const attention = cal.filter(s => s.date < today && s.date >= addDays(today, -7) && stateOf(s, logged) === "tolog");
   const mon = mondayOf(today);
   const strip = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(mon, i), s = cal.find(x => x.date === d) || ses.find(x => x.date === d);
     const st = s ? stateOf(s, logged) : "rest";
     const label = st === "done" ? G.check : st === "skipped" ? "✕" : st === "today" ? esc(s.code.split("-")[0]) : s ? "·" : "";
-    return `<div data-session="${s ? s.id : ""}">${"MDWDVZZ"[i]}<b class="${st === "tolog" ? "todo" : st}">${label}</b></div>`;
+    return `<div ${s?`data-session="${esc(s.id)}"`:`data-day="${d}"`}>${"MDWDVZZ"[i]}<b class="${st === "tolog" ? "todo" : st}">${label}</b></div>`;
   }).join("");
-  const latest = T.data.changes?.entries?.[0];
-  const tomorrow = upcoming.find(s => !hero || s.id !== hero.id);
 
-  return `<div class="brief-header"><div><div class="tr-date">${nlDate(today,{weekday:"long",day:"numeric",month:"long"})}</div><h1>Training Coach</h1></div>
-    <button class="brief-audio" data-audio aria-label="Audio coach"><span data-audio-label></span></button>
+
+  return `<div class="brief-header"><div><div class="tr-date">${nlDate(today,{weekday:"long",day:"numeric",month:"long"})}</div><h1>Vandaag</h1></div>
+    <button class="solo-timer" data-tab="timers">${G.timer} Timer</button>
     <button class="tr-avatar" data-act="tr-settings" aria-label="Settings">${G.gear}</button></div>
   ${T.error||T.queue.length?status():""}
   ${coachBrief(today,hero,g)}
-  <div class="tr-sh"><h2>Deze week</h2><button class="tr-tint" data-month="${today}">Maand ›</button><a data-week="0">Week ›</a></div>
+  <div class="tr-sh"><h2>Deze week</h2><button class="tr-tint" data-week="0">Bekijk plan ›</button></div>
   <div class="tr-list tr-strip">${strip}</div>
-  <div class="tr-list tr-race" data-tab="goal"><div class="tr-num">${daysLeft}<small>DAGEN</small></div>
-    <div class="tr-grow"><div class="tr-t b">${esc(g.title)} · ${esc(g.division.split(",")[0])}</div><div class="tr-s">Week ${cw} van ${weeks} · ${esc(blockName(c, curBlock))}</div>
-    <div class="tr-segbar">${Array.from({ length: weeks - minW + 1 }, (_, i) => `<i class="${i + minW < cw ? "d" : i + minW === cw ? "c" : ""}"></i>`).join("")}</div></div>${chev}</div>
+  <details class="tc-panel"><summary>Meer · audio en synchronisatie${attention.length?" · "+attention.length+" open":""}</summary>
   ${attention.length ? `<details class="tc-panel"><summary>Nog te loggen · ${attention.length}</summary><div class="tr-list">${attention.map(s => `<div class="tr-row ic" data-log="${s.id}"><div class="tr-sq o">${G.pencil}</div><div class="tr-main"><div class="tr-t">Log ${fmt(s.date, { weekday: "long" })}</div><div class="tr-s">${esc(s.code)} · ${esc(s.title)}</div></div><button class="tr-quick" data-quick="${s.id}" aria-label="Done as planned">${G.check} Done</button></div>`).join("")}</div><div class="tr-foot">Tik op de training om afwijkingen vast te leggen. Done bevestigt het hele schema.</div></details>` : ""}
-  ${status()}
-  <div class="tr-sh"><h2>Laatste wijzigingen</h2><a data-tab="changes">Alles ›</a></div>
-  <div class="tr-list">
-    ${latest ? `<div class="tr-row ic" data-tab="changes"><div class="tr-sq y">${G.sync}</div><div class="tr-main"><div class="tr-t">${esc(latest.title)}</div><div class="tr-s">${esc(dayMid(latest.date))} · ${esc(latest.rule || "")}</div></div>${chev}</div>` : ""}
-    ${tomorrow ? `<div class="tr-row ic" data-session="${tomorrow.id}"><div class="tr-sq gr">${G.cal}</div><div class="tr-main"><div class="tr-t">${tomorrow.date === addDays(today, 1) ? "Tomorrow" : "Next · " + dayMid(tomorrow.date)} · ${esc(tomorrow.code)} ${esc(tomorrow.title)}</div><div class="tr-s">${tomorrow.duration_min} min · ${esc(tomorrow.time || "")} · ${esc(tomorrow.location)}</div></div>${chev}</div>` : ""}
-  </div>`;
+
+    <button class="audio-link" data-audio>Audio coach <span data-audio-label></span></button>
+    ${status()}<button class="tc-link" data-tab="changes">Updates en Outlook ›</button></details>`;
 }
 
 function shortSpec(b) {
@@ -494,6 +486,60 @@ function planFocus(text){
   if(goalOf(activeCycle())?.coach_mode!=="recovery")return text;
   return (text||"").replace(/Deadlift naar 100 kg/i,"Deadliftdoel gepauzeerd");
 }
+function trainingFocus(s){
+  const cycle=T.data.cycles[s.cycle], g=goalOf(cycle);
+  const title=s.title.toLowerCase(), exercises=s.blocks.map(b=>b.name).join(" ").toLowerCase();
+  const benchmark=g.benchmarks?.find(b=>b.session===s.id);
+  const milestone=g.milestones?.find(m=>/pull-up/i.test(m.target)&&/\d/.test(m.target)&&!m.result);
+  const lift=pattern=>g.strength_targets?.find(t=>pattern.test(t.lift));
+  const target=t=>t?t.lift+" · "+t.to:null;
+  if(s.code==="RACE")return ["Wedstrijd",g.aim];
+  if(s.block==="herstel")return ["Herstel","Belastbaarheid beoordelen"];
+  if(cycle.deload_weeks?.includes(s.week))return ["Herstelweek","Minder volume, techniek behouden"];
+  if(benchmark)return ["Simulatie",benchmark.what];
+  if(s.block==="taper")return ["Taper","Fris aan de start"];
+  if(/pull-up|pull ·|upper · pull/.test(title+" "+exercises))
+    return ["Trekkracht",milestone?.target||target(lift(/pull-up/i))||"Rugkracht en grip"];
+  if(/push|press|borst/.test(title))
+    return ["Duwkracht",target(lift(/incline/i))||"Borst en schouders"];
+  if(/lower|benen/.test(title))return ["Benen en duurloop","Beenkracht en rompcontrole"];
+  if(/circuit|station|simulatie|hyrox/.test(title+" "+exercises))return ["Combinatie","Lopen en stations combineren"];
+  if(s.blocks.some(b=>b.kind==="run"))return ["Lopen","Duurvermogen en tempo"];
+  return ["Kracht",planFocus(cycle.blocks.find(b=>b.id===s.block)?.focus)||s.title];
+}
+function focusCard(s){
+  const [type,target]=trainingFocus(s),g=goalOf(T.data.cycles[s.cycle]);
+  const month=g.monthly_goals?.[monthKey(s.date)]?.focus;
+  return `<details class="tc-panel focus-line"><summary><span>${esc(type)}</span> · ${esc(target)}</summary>
+    ${month?`<p>Maanddoel · ${esc(month)}</p>`:""}<p>${esc(g.aim)}</p>
+    <small>Doel voor het traject. De sets voor deze sessie staan bij de trainingsblokken.</small></details>`;
+}
+function weekGoal(sessions,mon,sun){
+  if(!sessions.length)return "";
+  const fixed=sessions.filter(s=>!s.optional&&stateOf(s)!=="skipped");
+  const lead=sessions.find(s=>s.date>=isoToday()&&!s.optional)||fixed.at(-1)||sessions.at(-1);
+  const cycle=T.data.cycles[lead.cycle],g=goalOf(cycle);
+  const current=mon<=isoToday()&&isoToday()<=sun;
+  const recovery=current&&goalOf(activeCycle()).coach_mode==="recovery";
+  const deload=cycle.deload_weeks?.includes(lead.week);
+  const aim=recovery?"Herstel en belastbaarheid":deload?"Herstelweek · minder volume":g.benchmarks?.find(b=>sessions.some(s=>s.id===b.session))?.what||g.monthly_goals?.[monthKey(lead.date)]?.focus||blockName(cycle,lead.block);
+  const completed=fixed.filter(s=>stateOf(s)==="done");
+  const next=completed.filter(s=>Number.isFinite(T.data.metrics?.days?.[addDays(actualDate(s),1)]?.recovery));
+  const weighed=T.data.metrics?.weights?.some(w=>w.measured_at.slice(0,10)>=mon&&w.measured_at.slice(0,10)<=sun);
+  return `<details class="tc-panel focus-line"><summary><span>Weekdoel</span> · ${esc(aim)}</summary>
+    <p>${esc(recovery?goalOf(activeCycle()).coach_note:planFocus(cycle.blocks.find(b=>b.id===lead.block)?.focus))}</p>
+    ${line("Edge · ochtendmeting na sessie",next.length+" / "+fixed.length)}
+    ${line("Fitdays · één weging",weighed?"✓ Gemeten":"Open")}
+    ${[...new Set(sessions.map(s=>trainingFocus(s).join(" · ")))].map(t=>`<p>${esc(t)}</p>`).join("")}</details>`;
+}
+function journey(){
+  const c=activeCycle(),g=goalOf(c);
+  const total=c.sessions.filter(s=>!s.optional&&stateOf(s)!=="skipped");
+  const done=total.filter(s=>stateOf(s)==="done").length;
+  return `<details class="tc-panel journey"><summary>${esc(g.title)} · ${done}/${total.length} vaste sessies</summary>
+    <progress max="${total.length||1}" value="${done}"></progress><p>Inclusief voorlopige Edge-koppelingen.</p>${goalView()}</details>`;
+}
+
 function monthGoals(list,first,end,state,events){
   const M=T.data.metrics, days=M?.days||{}, today=isoToday(), current=first<=today&&today<end;
   const core=list.filter(s=>!s.optional && state(s)!=="skipped");
@@ -520,12 +566,12 @@ function monthGoals(list,first,end,state,events){
   const weeksDue=measured.filter(mon=>pastWeek.has(mon)).length;
   const focusDays=core.filter(s=>s.date<=today);
   const progress=focusDays.length?Math.round(100*focusDays.filter(s=>state(s)==="done").length/focusDays.length):null;
-  return `<div class="month-goals"><div class="goal-banner"><div><small>${esc(goal?.title||"Coach")} · ${briefDate(goal?.date)}</small><h2>${esc(main)}</h2></div>
-    ${goal?.id==="ridderSterk-2027"?'<img src="finish.svg" alt="RidderSterk">':""}</div>
+  return `<div class="month-goals"><div class="goal-banner"><div><small>${esc(goal?.title||"Coach")} · ${briefDate(goal?.date)}</small><h2>${esc(target)}</h2></div>
+</div>
     ${bar("Vaste sessies",achieved.length,core.length,auto.length+" via Edge geschat · "+behind.length+" open · "+bonusDone+" bonus gedaan")}
     <div class="layers" data-group="month"><button data-pane="calendar">Kalender</button><button data-pane="goals">Doelen</button><button data-pane="load">Opbouw</button></div></div>
     <div data-layer="goals">
-      <div class="tc-panel"><strong>${esc(target)}</strong><p>${esc(current&&goal?.coach_mode==="recovery"?goal.coach_note:planFocus(block?.focus||"Geen schema in deze maand."))}</p>
+      <div class="tc-panel"><strong>${esc(main)}</strong><p>${esc(current&&goal?.coach_mode==="recovery"?goal.coach_note:planFocus(block?.focus||"Geen schema in deze maand."))}</p>
       ${progress!==null?line("Tot nu toe · inclusief schattingen",progress+"%"):""}
       ${bar("Edge · herstel na training",paired.length,core.length,"Doel: een readiness-meting de ochtend na elke vaste training.")}
       ${recentHRV.length?line("HRV na training · "+recentHRV.length+" metingen",metric(Math.round(recentHRV.reduce((a,b)=>a+b,0)/recentHRV.length)," ms")):""}
@@ -535,7 +581,8 @@ function monthGoals(list,first,end,state,events){
       ${recent?line("Laatste weging · "+briefDate(recent.measured_at.slice(0,10)),metric(recent.weight_kg," kg")):""}
       <p>Dit zijn meetdoelen. In herstelmodus blijft het trainingsvolume voorlopig.</p></div>
       ${events.length?`<div class="tr-sh"><h2>Deze maand</h2></div><div class="tr-list">${events.map(b=>`<button class="tc-link" data-day="${b.date}">${esc(b.what)}<span>${briefDate(b.date)} ›</span></button>`).join("")}</div>`:""}
-      ${(goal?.milestones||[]).length?`<details class="tc-panel" open><summary>Coachdoelen · hele traject</summary>${goal.milestones.map(m=>`<p><b>${esc(m.label)}</b> · ${esc(m.target)}<br>${esc(m.result||"Nog niet bevestigd")}</p>`).join("")}</details>`:""}
+      ${(goal?.milestones||[]).length?`<details class="tc-panel"><summary>Coachdoelen · hele traject</summary>${goal.milestones.map(m=>`<p><b>${esc(m.label)}</b> · ${esc(m.target)}<br>${esc(m.result||"Nog niet bevestigd")}</p>`).join("")}</details>`:""}
+      ${journey()}
       ${behind.length?`<details class="tc-panel"><summary>Nog te koppelen · ${behind.length}</summary>${behind.map(s=>`<button class="tc-link" data-session="${esc(s.id)}">${esc(s.title)} <span>${briefDate(s.date)} ›</span></button>`).join("")}</details>`:""}
     </div>`;
 }
@@ -576,7 +623,7 @@ function monthView(){
   const goalDates=T.data.goals.goals.flatMap(g=>[...(g.benchmarks||[]),{date:g.date,what:g.title}]);
   function item(s){
     const k=matches[s.id]&&!matches[s.id].manual?"estimate":state(s);
-    return `<button class="cal-item" data-session="${esc(s.id)}">${marks(k)}<span><b>${esc(s.title)}</b><small>${esc(s.code)} · ${edgeStatus(s)||calStates[k][1]}${s.duration_min&&!matches[s.id]?" · "+s.duration_min+" min":""}${s.outlook?.event_id?" · Outlook":""}</small></span>${chev}</button>`;
+    return `<button class="cal-item" data-session="${esc(s.id)}">${marks(k)}<span><b>${esc(s.title)}</b><small>${esc(trainingFocus(s)[0])} · ${edgeStatus(s)||calStates[k][1]}${s.duration_min&&!matches[s.id]?" · "+s.duration_min+" min":""}${s.outlook?.event_id?" · Outlook":""}</small></span>${chev}</button>`;
   }
   const monthsWeeks=[...new Set(list.map(s=>mondayOf(s.date)))];
   const volumes=monthsWeeks.map(mon=>{
@@ -635,29 +682,28 @@ function weekView() {
   const ses = allSessions().filter(s => s.date >= mon && s.date <= sun).sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
   const c = ses.length ? T.data.cycles[ses[0].cycle] : activeCycle();
   const w = ses.find(s => !s.optional) || ses[0];
-  const core = ses.filter(s => !s.optional);
+  const core = ses.filter(s => !s.optional && stateOf(s,logged)!=="skipped");
   const done = core.filter(s => stateOf(s, logged) === "done").length;
   const km = core.reduce((n, s) => n + sessionKm(s), 0);
   const tolog = core.filter(s => stateOf(s, logged) === "tolog").length;
   const deload = w && c.deload_weeks?.includes(w.week);
-  const title = w ? `Week ${w.week}` : "Week";
+  const mixed=new Set(ses.map(s=>s.cycle)).size>1;
+  const title = mixed?"Overgangsweek":w ? `Week ${w.week}` : "Week";
   const seg = [[-1, "Vorige"], [0, "Deze week"], [1, "Volgende"]];
-  return `${planSwitch(false,mon<=today && today<=sun?today:mon)}<div class="tr-date">${w ? esc(blockName(c, w.block)) + (deload ? " · Deload" : "") + " · " + esc(c.title) : "No sessions"}</div>
+  return `${planSwitch(false,mon<=today && today<=sun?today:mon)}<div class="tr-date">${mixed?"Herstel · "+esc(activeCycle().title):w ? esc(blockName(c, w.block)) + (deload ? " · Deload" : "") + " · " + esc(c.title) : "No sessions"}</div>
   <div class="tr-lt"><h1>${title}</h1><span class="tr-tint">${fmt(mon, { day: "numeric", month: "short" })} – ${fmt(sun, { day: "numeric", month: "short" })}</span></div>
   <div class="tr-segc">${seg.map(([o, l]) => `<button data-week="${o}" class="${T.weekOffset === o ? "on" : ""}">${l}</button>`).join("")}<button data-week="${T.weekOffset - 1}" aria-label="Previous week">‹</button><button data-week="${T.weekOffset + 1}" aria-label="Next week">›</button></div>
-  <div class="tr-stats"><div><b>${done}/${core.length}</b><span>Sessies</span></div><div><b>${km ? km.toFixed(km % 1 ? 1 : 0) : 0} km</b><span>Lopen</span></div><div><b>${tolog}</b><span>Te loggen</span></div></div>
-  <div class="tr-sh"><h2>Sessies</h2><a data-tab="goal">Volledige opbouw</a></div>
-  ${w?`<details class="tc-panel"><summary>Weekfocus · ${esc(blockName(c,w.block))}</summary><p>${esc(planFocus(c.blocks.find(b=>b.id===w.block)?.focus))}</p></details>`:""}
-
+  <div class="tr-stats"><div><b>${done}/${core.length}</b><span>Sessies</span></div><div><b>${km ? km.toFixed(km % 1 ? 1 : 0) : "—"}</b><span>Km gepland</span></div><div><b>${tolog}</b><span>Te loggen</span></div></div>
+  ${weekGoal(ses,mon,sun)}
   <div class="tr-list">${ses.length ? ses.map(s => {
     const st = stateOf(s, logged);
-    const sub = matches[s.id] ? `<div class="tr-s">${edgeStatus(s)}</div>` : st === "skipped" ? `<div class="tr-s red">Skipped${s.outlook?.deleted_seen ? " · removed from Outlook" : ""}</div>`
-      : st === "tolog" ? `<div class="tr-s orange">Done? Not logged yet</div>`
+    const sub = matches[s.id] ? `<div class="tr-s">${edgeStatus(s)}</div>` : st === "skipped" ? `<div class="tr-s red">Niet gestart${s.outlook?.deleted_seen ? " · removed from Outlook" : ""}</div>`
+      : st === "tolog" ? `<div class="tr-s orange">Nog open</div>`
       : `<div class="tr-s">${esc(s.time || "")} · ${esc(s.location)}${s.with?.length ? " · with " + esc(s.with.join(", ")) : ""}</div>`;
     return `<div class="tr-row wk ${st === "skipped" ? "struck" : ""}" data-session="${s.id}"><div class="tr-dt"><small>${dayShort(s.date)}</small><b class="${s.date === today ? "tint" : ""}">${D(s.date).getDate()}</b></div>
       <div class="tr-main"><div class="tr-t">${esc(s.code)} ${esc(s.title)}${s.status === "moved" ? ' <span class="tr-cap g">Moved</span>' : ""}${s.optional ? ' <span class="tr-cap gr">Bonus</span>' : ""}</div>${sub}</div>${stateIcon(st)}</div>`;
   }).join("") : `<div class="tr-row"><div class="tr-main tr-s">Nothing planned this week.</div></div>`}</div>
-  <div class="tr-foot">Skip or move a session by deleting or moving it in Outlook. The coach picks it up.</div>`;
+  ${journey()}`;
 }
 
 function goalView() {
@@ -674,7 +720,7 @@ function goalView() {
   }).join("");
   return `<div class="tr-date">${dayMid(g.date)} · ${esc(g.location)}</div>
   <div class="tr-lt"><h1>${esc(g.title)}</h1></div>
-  <img class="tc-finish" src="finish.svg" alt="">
+
   <div class="tr-list"><div class="tr-ring-card"><div class="tr-ring"><svg width="110" height="110"><circle cx="55" cy="55" r="48" stroke="#3a3a3c" stroke-width="11" fill="none"/><circle cx="55" cy="55" r="48" stroke="var(--prepare)" stroke-width="11" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg><div class="tr-ring-c"><b>${Math.max(0, left)}</b><small>DAGEN</small></div></div>
     <div><div class="tr-t b">${esc(g.division)}</div><div class="tr-s">${esc(g.aim)}</div></div></div>
     <div class="tr-blocks">${weeks.map(w => { let k = w < cw ? "d" : w === cw ? "c" : ""; if (c.deload_weeks?.includes(w)) k += " dl"; if (w === last) k = "race"; return `<i class="${k}" title="Week ${w}"></i>`; }).join("")}</div>
@@ -699,7 +745,7 @@ function changesView() {
   const icon = t => t === "-" ? `<div class="tr-sq r">${G.minus}</div>` : t === "+" ? `<div class="tr-sq g">${G.plus}</div>` : `<div class="tr-sq y">${G.pencil}</div>`;
   const prompt = encodeURIComponent("/coach");
   return `<div class="tr-date">${latest ? "From your last /coach · " + dayMid(latest.date) : "No changes yet"}</div>
-  <div class="tr-lt"><h1>Updates</h1></div>
+  <div class="tr-lt"><h1>Updates</h1><button class="tr-tint" data-tab="progress">‹ Inzicht</button></div>
   ${latest ? `<div class="tr-list"><div class="tr-row ic"><div class="tr-sq y">${G.bubble}</div><div class="tr-main"><div class="tr-t">${esc(latest.title)}</div><div class="tr-s">${esc(latest.summary)}</div></div></div></div>
   <div class="tr-sh"><h2>Wat is aangepast</h2><a>${latest.items.length}</a></div>
   <div class="tr-list">${latest.items.map(i => `<div class="tr-row ic">${icon(i.type)}<div class="tr-main"><div class="tr-t">${esc(i.title)}</div><div class="tr-s">${esc(i.detail || "")}</div></div></div>`).join("")}</div>
@@ -731,20 +777,20 @@ function sessionView(id=T.session) {
   const s = findSession(id);
   if (!s) return `<p class="tr-p">Session not found.</p>`;
   const c = T.data.cycles[s.cycle], st = stateOf(s), preview=goalOf(activeCycle())?.coach_mode==="recovery"||s.date<isoToday();
-  return `<div class="tr-nav"><button class="tr-back" data-act="tr-back">${G.back}<span>${esc(tabsDef.find(t => t[0] === T.tab)[1])}</span></button></div>
+  return `<div class="tr-nav"><button class="tr-back" data-act="tr-back">${G.back}<span>${esc(tabsDef.find(t => t[0] === T.tab)?.[1]||"Terug")}</span></button></div>
   <div class="tr-kick"><span class="tr-cap y">${esc(s.code)}</span><span class="tr-cap gr">Week ${s.week} · ${esc(blockName(c, s.block))}</span>${s.with?.length ? `<span class="tr-cap gr">With ${esc(s.with.join(", "))}</span>` : ""}${s.optional ? '<span class="tr-cap gr">Bonus</span>' : ""}</div>
   <div class="tr-lt"><h1 class="tr-h1s">${esc(s.title)}</h1></div>
   <div class="tr-s tr-ml">${s.duration_min?s.duration_min+" min · ":""}${esc(s.location)}</div>
-  <div class="tr-list tr-mt">
+  ${focusCard(s)}
+  <details class="tc-panel"><summary>Planning en coachnotitie</summary><div class="tr-list tr-mt">
     <div class="tr-row ic"><div class="tr-sq b">${G.cal}</div><div class="tr-main"><div class="tr-t">${dayMid(s.date)}${s.time ? ", " + esc(s.time) : ""}</div><div class="tr-s">${s.optional ? "Optioneel, niet in Outlook" : s.outlook?.event_id ? "In Scholt-Outlook" : "Not in Outlook yet"}</div></div>${matches[s.id]&&!matches[s.id].manual?'<span class="tr-cap gr">Geschat</span>':st === "done" ? '<span class="tr-cap g">Done</span>' : st === "skipped" ? '<span class="tr-cap r">Skipped</span>' : s.outlook?.event_id ? '<span class="tr-cap g">Synced</span>' : ""}</div>
     ${s.notes ? `<div class="tr-row ic"><div class="tr-sq y">${G.bubble}</div><div class="tr-main"><div class="tr-t">Coachnotitie</div><div class="tr-s">${esc(s.notes)}</div></div></div>` : ""}
-  </div>
-  ${coachNote(goalOf(c))}
+  </div></details>
+  ${goalOf(c)?.coach_mode==="recovery"?'<p class="tr-foot">Herstelmodus · schema ter referentie</p>':""}
   ${matchControl(s)}
   ${trainingLogs(actualDate(s))}
   ${dayDetail(actualDate(s),false)}
-  <div class="tr-sh"><h2>Trainingsblokken</h2><a>${s.blocks.length}</a></div>
-  <div class="tr-list">${blockRows(s.blocks)}</div>
+  <details class="tc-panel"><summary>Oefeningen · ${s.blocks.length} blokken</summary><div class="tr-list">${blockRows(s.blocks)}</div></details>
   <div class="tr-bbar"><button class="tr-btn ${preview?"gray":"fill"}" data-start="${s.id}">${G.play} ${preview?"Timer bekijken":"Start sessie"}</button><button class="tr-sub-btn" data-log="${s.id}">${loggedIds().has(s.id) ? "Log aanpassen" : "Training loggen"}</button></div>`;
 }
 
@@ -796,7 +842,7 @@ function closePeek(){
 document.addEventListener("keydown",e=>{if(e.key==="Escape" && T.peek && $("tr-sheet").hidden)closePeek();});
 function setTab(tab) {
   if(T.peek)closePeek();
-  if(tab==="week" && T.month===undefined)T.month=true;
+  if(tab==="week" && T.month===undefined)T.month=false;
   T.tab = tab; T.session = null;
   if (tab === "timers") { showView("home"); renderHome(); paintTabs(); renderPlanTimers(); window.scrollTo(0, 0); return; }
   showView("trainer"); render(); window.scrollTo(0, 0);
@@ -883,7 +929,7 @@ function openSettings() {
       <button class="tr-btn gray" data-act="tr-refresh-close">${G.refresh} Refresh now</button>
       <a class="tr-btn gray" href="https://github.com/${REPO}" target="_blank" rel="noopener">Open data on GitHub</a>
       <button class="tr-btn danger" data-act="tr-disconnect">Disconnect this phone</button>
-      <div class="tr-foot tr-center">Trainer · version 22. The token only opens ${esc(REPO)} and never leaves this phone.</div>
+      <div class="tr-foot tr-center">Trainer · version 23. The token only opens ${esc(REPO)} and never leaves this phone.</div>
     </div></div>`;
   $("tr-sheet").hidden = false;
   document.body.classList.add("tr-noscroll");
@@ -963,6 +1009,9 @@ document.addEventListener("click", e => {
   if (t.dataset.load) { t.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === t)); return; }
   if (t.dataset.quick) { e.stopPropagation(); return quickLog(t.dataset.quick); }
   if(t.dataset.tab){
+    if(t.dataset.tab==="goal"){
+      T.month=true;T.calendarDay=isoToday();T.pane="goals";return setTab("week");
+    }
     const body=t.closest("#why-fit");
     setTab(t.dataset.tab);
     if(body){

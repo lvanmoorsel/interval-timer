@@ -1,6 +1,6 @@
 // Offline-first: de app werkt ook zonder verbinding. Verhoog VERSION na een wijziging.
-const VERSION = "v22";
-const FILES = ["./", "index.html", "gym-example.json", "style.css", "app.js", "voice.js", "player.js", "trainer.js", "trainer.css", "coach.css", "sunrise.svg", "finish.svg", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+const VERSION = "v23";
+const FILES = ["./", "index.html", "gym-example.json", "style.css", "app.js", "voice.js", "player.js", "trainer.js", "trainer.css", "coach.css", "sunrise.svg", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(file => new Request(file, { cache: "reload" })))));
