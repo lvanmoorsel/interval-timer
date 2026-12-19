@@ -26,3 +26,21 @@
 .tr-tabbar button{font-size:clamp(9px,2.6vw,11px)}
 .tr-blabels{flex-wrap:wrap}
 .tr-status{color:var(--l2)}
+#voice-sheet{color-scheme:dark;background:#1c1c1e;color:white;border:1px solid #38383c;border-radius:22px;width:min(94vw,420px);max-height:90dvh;padding:20px;margin:auto;font-size:16px}
+#voice-sheet::backdrop{background:#000a}
+#voice-sheet header,#voice-sheet label{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#voice-sheet header b{font-size:23px}
+#voice-sheet header button{color:var(--prepare);padding:10px}
+#voice-sheet p{color:#bbbcc3;font-size:14px;line-height:1.35;margin:10px 0}
+#voice-sheet label{padding:10px 0;border-top:1px solid #38383c}
+#voice-sheet select{font:inherit;background:#303034;padding:6px;border-radius:10px;max-width:100%;font-size:15px}
+#voice-sheet input{accent-color:var(--prepare)}
+#voice-sheet input[type=range]{width:100%;height:24px}
+#voice-sheet input[type=checkbox]{width:24px;height:24px}
+#voice-sheet output{color:var(--prepare)}
+#vc-test{width:100%;padding:14px;background:var(--prepare);color:black;border-radius:14px;font-weight:700}
+#vc-test:disabled{opacity:.5}
+.audio-link{display:flex;align-items:center;justify-content:space-between;font-size:15px;width:100%;padding:13px 15px;border-radius:14px;background:#232326;color:white;margin-top:10px}
+.audio-link span{color:var(--prepare)}
+#run .bar-title{min-width:0;overflow-wrap:anywhere;font-size:15px}
+#run .bar button.icon{flex:none;width:40px;height:40px}

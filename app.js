@@ -421,18 +421,21 @@ function cancelCountdown() {
 }
 function scheduleCountdown() {
   cancelCountdown();
-  if (!running || muted || !ctx || phases[idx]?.manual) return;
+  if (!running || muted || !voiceCoach.settings.tones || !ctx || phases[idx]?.manual) return;
   for (const sec of [3, 2, 1]) {
     const delay = remaining / 1000 - sec;
     if (delay >= 0) countdownNodes.push(beep(880, 0.2, delay, 0.7));
   }
 }
 function unlockAudio() {
+  if (muted || !voiceCoach.settings.tones || !(window.AudioContext || window.webkitAudioContext)) return;
+  voiceCoach.mix();
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
   if (ctx.state !== "running") ctx.resume().catch(() => {});
 }
 function beep(freq, dur, delay = 0, vol = 0.5) {
-  if (muted || !ctx) return;
+  if (muted || !voiceCoach.settings.tones || !ctx) return;
+  vol *= voiceCoach.settings.tones/100;
   const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = "sine"; o.frequency.value = freq;
   g.gain.setValueAtTime(0, t);
@@ -441,12 +444,6 @@ function beep(freq, dur, delay = 0, vol = 0.5) {
   g.gain.linearRampToValueAtTime(0, t + dur);
   o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur);
   return o;
-}
-function speak(text) {
-  if (muted || !("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text); u.lang = "en-GB"; u.rate = 1.05;
-  speechSynthesis.speak(u);
 }
 const sound = {
   tick: () => beep(660, 0.12),
@@ -480,6 +477,7 @@ const CIRC = 2 * Math.PI * 86;
 })();
 
 function startWorkout(w) {
+  voiceCoach.stop();
   setDimmed(false);
   cancelCountdown();
   clearInterval(timerId); timerId = null;
@@ -497,11 +495,8 @@ function enterPhase(i, announce = true) {
   if (idx >= phases.length) return finish();
   const p = phases[idx];
   remaining = p.dur * 1000; endAt = Date.now() + remaining; lastSec = null;
-  if (announce) {
-    if (p.type === "work") { sound.work(); if (p.announceName) speak(p.name); }
-    else if (p.type === "rest") { sound.rest(); if (p.next) speak("Next: " + p.next); }
-    else if (p.type === "cooldown") { sound.rest(); speak("Cooldown"); }
-  }
+  if (announce) voiceCoach.cue(p,phases[i+1]);
+  else voiceCoach.reset();
   scheduleCountdown();
   render();
 }
@@ -519,7 +514,7 @@ function finish() {
   $("total").textContent = "00:00";
   $("toggle").innerHTML = icon("replay");
   $("complete-set").hidden = true;
-  sound.done(); speak("Done");
+  sound.done(); voiceCoach.speak(voiceCoach.phrase({type:"done"}));
   const secs = workout.type === "gym" ? Math.round(activeMs / 1000) : totalSeconds(workout), now = Date.now();
   workout._activeSeconds = secs;
   workout.lastDone = now; saveLib();
@@ -548,10 +543,9 @@ function tick() {
     rem = endAt - Date.now();
     remaining = rem;
     scheduleCountdown();
-    const p = phases[idx];
-    if (p.type === "work") { sound.work(); if (p.announceName) speak(p.name); }
-    else if (p.type === "rest") { sound.rest(); if (p.next) speak("Next: " + p.next); }
+    voiceCoach.cue(phases[idx],phases[idx+1]);
   }
+  voiceCoach.reminder(phases[idx],rem);
   remaining = rem;
   paintTime();
 }
@@ -566,9 +560,10 @@ function toggle() {
     keepAwake();
     scheduleCountdown();
     if (!timerId) timerId = setInterval(tick, 100);
-    if (idx === 0 && phases[0].manual && remaining === 0) speak(phases[0].name);
-    if (idx === 0 && phases[0].type === "prepare" && remaining === phases[0].dur * 1000) speak("Next: " + phases[0].next);
+    if (idx === 0 && remaining === phases[0].dur * 1000)
+      voiceCoach.speak(voiceCoach.phrase(phases[0],phases[1]));
   } else {
+    voiceCoach.stop();
     activeMs += Date.now() - resumedAt;
     remaining = Math.max(0, phases[idx].manual ? Date.now() - endAt : endAt - Date.now());
     cancelCountdown(); wake?.release?.();
@@ -651,10 +646,10 @@ $("toggle").onclick = toggle;
 $("skip").onclick = skip;
 $("prev").onclick = prev;
 const paintMute = () => { $("mute").innerHTML = icon(muted ? "mute" : "speaker"); };
-$("mute").onclick = () => { muted = !muted; paintMute(); scheduleCountdown(); if (muted) speechSynthesis?.cancel(); };
+$("mute").onclick = () => { muted = !muted; paintMute(); scheduleCountdown(); if (muted) voiceCoach.stop(); else { unlockAudio(); scheduleCountdown(); } voiceCoach.paint(); };
 $("back").onclick = () => {
   cancelCountdown();
-  running = false; clearInterval(timerId); timerId = null; wake?.release?.(); speechSynthesis?.cancel();
+  running = false; clearInterval(timerId); timerId = null; wake?.release?.(); voiceCoach.stop();
   if (workout?.sessionId && window.trainerAfterWorkout) return window.trainerAfterWorkout(workout, idx >= phases.length);
   showView("home"); renderHome();
 };
@@ -690,7 +685,7 @@ async function checkForUpdates(manual = false) {
   try {
     await updateRegistration.update();
     if (manual) $("update-status").textContent = updateRegistration.installing || pendingUpdate
-      ? "Downloading update…" : "Version 17 · Update check complete";
+      ? "Downloading update…" : "Version 18 · Update check complete";
     applyPendingUpdate();
   } catch {
     if (manual) $("update-status").textContent = "Offline · Try again when connected";
@@ -708,7 +703,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
     updateRegistration = reg;
     checkForUpdates();
-  }).catch(() => { $("update-status").textContent = "Version 17 · Offline mode unavailable"; });
+  }).catch(() => { $("update-status").textContent = "Version 18 · Offline mode unavailable"; });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") checkForUpdates();
   });

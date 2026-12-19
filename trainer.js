@@ -296,6 +296,7 @@ function summaryView() {
   return `<div class="tr-date">${dayLong(today)}</div>
   <div class="tr-lt"><h1>Training Coach</h1><button class="tr-avatar" data-act="tr-settings" aria-label="Settings">${G.gear}</button></div>
   ${status()}
+  <button class="audio-link" data-audio>Audio coach <span data-audio-label></span></button>
   <div class="tc-cover"><img src="sunrise.svg" alt=""><div>${coachNote(g)}<button class="tc-link" data-tab="progress">${headline()} ${chev}</button></div></div>
   <div class="tr-list tr-race" data-tab="goal"><div class="tr-num">${daysLeft}<small>DAYS</small></div>
     <div class="tr-grow"><div class="tr-t b">${esc(g.title)} · ${esc(g.division.split(",")[0])}</div><div class="tr-s">Week ${cw} of ${weeks} · ${esc(blockName(c, curBlock))}</div>
@@ -474,6 +475,7 @@ function render() {
       v.querySelectorAll("details").forEach((el,i)=>{if(opened.includes(i))el.open=true});
     }
   } catch (e) { v.innerHTML = `<p class="tr-p tr-errtxt">Could not show this screen: ${esc(e.message)}</p>`; console.error(e); }
+  voiceCoach.paint();
   v.classList.toggle("with-bbar", !!T.session);
 }
 
@@ -673,6 +675,7 @@ setInterval(() => {
   if (T.token && !LOCAL && !document.hidden && !$("trainer").hidden && $("tr-sheet").hidden && !T.session && !document.querySelector("#tr-view details[open]") && !document.activeElement.matches("input,textarea")) load();
 }, 15 * 60 * 1000);
 // ---------- start ----------
+voiceCoach.init();
 paintTabs();
 if (T.token || LOCAL) { setTab(LOCAL && QS.get("tab") || "summary"); load().then(() => {
   if (!LOCAL) return;

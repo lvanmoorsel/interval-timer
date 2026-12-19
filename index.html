@@ -24,6 +24,7 @@
     <h1>Timers</h1>
     <button id="new" class="icon" aria-label="New workout" data-icon="plus"></button>
   </header>
+  <button class="audio-link" data-audio>Audio coach <span data-audio-label>Personal</span></button>
   <div id="plan-timers"></div>
   <nav class="session-types" aria-label="Session type"><button data-library-type="interval" aria-pressed="true">Interval / Tabata</button><button data-library-type="gym" aria-pressed="false">Gym / Sets</button></nav>
   <button id="load-gym-example" class="flat" hidden>Load A9 Gym Push example</button>
@@ -37,7 +38,7 @@
   <button id="load" class="flat">Add</button>
   <p id="err" class="err"></p>
   <button id="check-update" class="flat">Check for updates</button>
-  <p id="update-status" role="status">Version 17</p>
+  <p id="update-status" role="status">Version 18</p>
 </main>
 
 <!-- Trainer: schema, week, doel, wijzigingen (trainer.js) -->
@@ -80,6 +81,7 @@
   <header class="bar">
     <button id="back" class="icon" aria-label="Stop" data-icon="close"></button>
     <div id="title" class="bar-title"></div>
+    <button data-audio class="icon" aria-label="Audio coach"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg></button>
     <button id="dim" class="icon" aria-label="Dim screen" data-icon="moon"></button>
     <button id="mute" class="icon" aria-label="Sound"></button>
   </header>
@@ -138,6 +140,7 @@
 <div id="tr-sheet" hidden></div>
 
 <script src="app.js"></script>
+<script src="voice.js"></script>
 <script src="trainer.js"></script>
 </body>
 </html>
